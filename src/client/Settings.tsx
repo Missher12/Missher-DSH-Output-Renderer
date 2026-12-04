@@ -1,13 +1,15 @@
 /** Settings choices persist through the native Host configuration form. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { OutputInjected } from './Assistant.tsx'
 import type { PreferencesController } from './settings.ts'
-import { LAYOUTS, MOTIONS, DENSITIES, TEXT_SIZES, SEARCH_SOURCES } from '../preferences.ts'
+import { LAYOUTS, MOTIONS, DENSITIES, TEXT_SIZES, SEARCH_SOURCES, SUMMARY_MODES } from '../preferences.ts'
 import { StreamMarkdown } from './stream.tsx'
 import { StepLabel } from './StepLabel.tsx'
-import { ThinkingDisclosure, useThinkingOpen } from './Thinking.tsx'
+import { useThinkingOpen } from './Thinking.tsx'
+import { ProcessToggle } from './TurnProcess.tsx'
+import { WebSearchRow } from './WebSearch.tsx'
 
 export interface SettingsInjected extends OutputInjected { setPreference: PreferencesController['set'] }
 type Props = PropsRuntime<'settings.section'> & PropsLocale<'missher.output-renderer'> & InjectFace<SettingsInjected>
@@ -17,9 +19,11 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
   const processPreview = state.value.layout === 'process' || state.value.layout === 'checklist'
   // Only the concise layout folds; the others keep the fully expanded process they preview today.
   const concise = state.value.layout === 'cards'
+  const summaryMode = state.value.summaryMode
   // The preview choice is keyed by the sample, not by layout or replay, so switching layouts or
   // replaying the sample does not silently reopen or re-close what the user chose.
-  const [previewThinkingOpen, togglePreviewThinking] = useThinkingOpen('settings-preview', false)
+  const [previewOpen, togglePreview] = useThinkingOpen('settings-preview', false)
+  const previewBodyId = useId()
   const sampleText = t(processPreview ? 'processSample' : 'sample')
   const [sample, setSample] = useState(sampleText)
   const [playing, setPlaying] = useState(false)
@@ -78,6 +82,15 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
             aria-pressed={state.value.searchSources === mode} onClick={() => { void setPreference('searchSources', mode) }}>{t(mode)}</Button>)}
         </div>
       </div>}
+      {concise && <div className="dsh-output-field" role="group" aria-label={t('summaryMode')}>
+        <span>{t('summaryMode')}</span>
+        <div className="dsh-output-controls">
+          {SUMMARY_MODES.map(mode => <Button key={mode} variant="outline" size="sm" disabled={disabled}
+            aria-pressed={summaryMode === mode} onClick={() => { void setPreference('summaryMode', mode) }}>
+            {t(({ along: 'summaryAlong', latest: 'summaryLatest', recap: 'summaryRecap' } as const)[mode])}
+          </Button>)}
+        </div>
+      </div>}
       <div className="dsh-output-field"><div><span>{t('thinking')}</span><p className="dsh-output-description">{t(concise ? 'thinkingHintConcise' : 'thinkingHint')}</p></div><Tag tone="neutral">{t(concise ? 'collapsedDefault' : 'alwaysOpen')}</Tag></div>
       <div className="dsh-output-field" role="group" aria-label={t('density')}>
         <span>{t('density')}</span>
@@ -117,14 +130,24 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
       </div>}
       <div className="dsh-output-assistant" data-output-layout={state.value.layout} data-output-both={!processPreview || undefined}
         data-output-density={state.value.density} data-output-text-size={state.value.textSize}>
-        {!processPreview && (concise
-          // Same shared component as the live seat, so the preview really folds and unfolds. The
-          // sample line describes folding; the fully expanded layouts below keep the old note.
-          ? <ThinkingDisclosure id="dsh-output-thinking-preview" status="settled" text={t}
-              open={previewThinkingOpen} onToggle={togglePreviewThinking}>
-              <section className="dsh-output-reasoning" aria-label={t('thinking')}><p>{t('noteConcise')}</p></section>
-            </ThinkingDisclosure>
-          : <section className="dsh-output-reasoning"><div className="dsh-output-label">{t('thinking')}</div><p>{t('note')}</p></section>)}
+        {concise && <div>
+          <ProcessToggle open={previewOpen} toggle={togglePreview} bodyId={previewBodyId}>{t('previewElapsed')}</ProcessToggle>
+          {summaryMode === 'recap' && <div className="dsh-output-summary-panel" data-summary-view="recap">
+            <p className="dsh-output-summary">{t('noteConcise')}</p>
+            <p className="dsh-output-summary">{t('summaryPreviewFollowUp')}</p>
+          </div>}
+          {(summaryMode === 'latest' || summaryMode === 'along' && !previewOpen)
+            && <p className="dsh-output-summary">{t('summaryPreviewFollowUp')}</p>}
+          <div className="dsh-output-preview-timeline" id={previewBodyId} hidden={!previewOpen}>
+            <WebSearchRow t={t} useOutputPreferences={useOutputPreferences} callId="preview-search" toolName="web_search" phase="result"
+              block={{ kind: 'tool-result', name: 'web_search', call: { name: 'web_search', argsRaw: JSON.stringify({ query: t('section') }) },
+                meta: { truncated: false, sources: [{ url: 'https://github.com/Missher12/Missher-DSH-Output-Renderer', title: 'DSH Output Renderer' }] } }} />
+            {summaryMode === 'along' && <p className="dsh-output-summary">{t('noteConcise')}</p>}
+            <details className="dsh-output-preview-tools"><summary>{t('previewTool')}</summary><p>{t('previewToolDetail')}</p></details>
+            {summaryMode === 'along' && <p className="dsh-output-summary">{t('summaryPreviewFollowUp')}</p>}
+          </div>
+        </div>}
+        {!processPreview && !concise && <section className="dsh-output-reasoning"><div className="dsh-output-label">{t('thinking')}</div><p>{t('note')}</p></section>}
         <section className="dsh-output-answer"><div className="dsh-output-label dsh-output-answer-label">{t('answer')}</div>
           <StreamMarkdown text={sample} running={playing} motion={state.value.motion} labels={labels} />
         </section>

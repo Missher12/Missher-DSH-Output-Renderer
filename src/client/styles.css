@@ -52,21 +52,44 @@
 html[data-dsh-output-renderer] [data-chat-node-key][data-turn-process-hidden],
 html[data-dsh-output-renderer] [data-chat-group-key][hidden] { display: block !important; content-visibility: visible !important; }
 html[data-dsh-output-renderer] [data-chat-flow-kind="turn-process"] { display: none !important; }
-html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > div:first-child { display: none; }
-html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > [data-step-process-body] { display: block !important; content-visibility: visible !important; max-height: none; overflow: visible; mask-image: none; scrollbar-gutter: auto; }
-/* Group-local fallback for hosts without a conversation session scope. Assistant also supplies
-   session-and-Turn-scoped rules, since questions and steering can split one Turn across groups.
-   After the final answer settles, only that answer remains. The native tool rows,
-   non-final assistant steps and the group header in this group are hidden; the group body stays open
-   so the answer itself remains visible. No toggle, host row mutation or query is involved. */
-html[data-dsh-output-renderer="cards"] [data-chat-group-key] [data-chat-flow-kind="assistant-step"]:has(~ [data-chat-flow-kind="assistant-step"] .dsh-output-thinking) .dsh-output-thinking { display: none !important; }
-html[data-dsh-output-renderer="cards"] [data-chat-group-key]:has(.dsh-output-assistant[data-output-conclusion]) > div:first-child { display: none !important; }
-html[data-dsh-output-renderer="cards"] [data-chat-group-key]:has(.dsh-output-assistant[data-output-conclusion]) > [data-step-process-body] { display: block !important; content-visibility: visible !important; max-height: none; overflow: visible; mask-image: none; scrollbar-gutter: auto; }
-html[data-dsh-output-renderer="cards"] [data-chat-group-key]:has(.dsh-output-assistant[data-output-conclusion]) [data-chat-flow-kind="tool-call"] { display: none !important; }
-/* The search capsule stays reachable after the answer settles; it is still collapsed by default. */
-html[data-dsh-output-renderer="cards"] [data-chat-group-key]:has(.dsh-output-assistant[data-output-conclusion]) [data-chat-flow-kind="tool-call"]:has(.dsh-output-websearch:not([hidden])) { display: block !important; }
-html[data-dsh-output-renderer="cards"] [data-chat-flow-kind="tool-call"]:has(.dsh-output-websearch[hidden]) { display: none !important; }
-html[data-dsh-output-renderer="cards"] [data-chat-group-key]:has(.dsh-output-assistant[data-output-conclusion]) [data-chat-flow-kind="assistant-step"]:not(:has(.dsh-output-assistant[data-output-conclusion])) { display: none !important; }
+/* Concise chat uses the Turn control in place of the native per-step summaries. */
+html[data-dsh-output-renderer="cards"] [data-chat-flow-kind="turn-process"]:has(.dsh-output-process-caption) { display: block !important; content-visibility: visible !important; }
+html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > div:first-child,
+html[data-dsh-output-renderer="cards"] [data-chat-group-key][data-step-process] > div:first-child:not([data-step-process-body]) { display: none !important; }
+html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > [data-step-process-body],
+html[data-dsh-output-renderer="cards"] [data-chat-group-key][data-step-process] > [data-step-process-body] { display: block !important; content-visibility: visible !important; max-height: none; overflow: visible; mask-image: none; scrollbar-gutter: auto; }
+.dsh-output-process-caption { display: inline-flex; align-items: center; gap: 8px; padding: 3px 4px; border: 0; border-radius: var(--dsw-radius-xs); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--dsh-content-font-size-secondary, 13px); line-height: 1.5; font-variant-numeric: tabular-nums; }
+button.dsh-output-process-caption { cursor: pointer; }
+button.dsh-output-process-caption:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+:is(button.dsh-output-process-caption, .dsh-output-native-toggle):focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.dsh-output-process-chevron { width: 5px; height: 5px; margin: 0 2px 0 0; border-block-end: 1px solid currentColor; border-inline-end: 1px solid currentColor; transform: rotate(-45deg); }
+[data-output-process-toggle][aria-expanded="true"] .dsh-output-process-chevron { transform: translateY(-1px) rotate(45deg); }
+html[data-dsh-output-renderer="cards"] [data-chat-running] > span:has(> .dsh-output-native-toggle) { position: relative; padding-inline-end: 17px; }
+.dsh-output-native-toggle { display: inline-flex; align-items: center; justify-content: flex-end; min-block-size: 24px; padding: 0 3px; border: 0; border-radius: var(--dsw-radius-xs); background: transparent; color: inherit; cursor: pointer; }
+[data-chat-running] > span > .dsh-output-native-toggle { position: absolute; inset: 0; }
+/* Match Tab order to the opened timeline, including hosts with a display:contents flow slot. */
+html[data-dsh-output-renderer="cards"] :is([data-chat-flow], [data-slot="conversation.chat.flow"]):has(> [data-chat-running]:not([data-holding]) .dsh-output-native-toggle[aria-expanded="true"]) {
+  display: flex !important;
+  flex-direction: column;
+  reading-flow: source-order;
+}
+.dsh-output-live-progress { display: grid; flex: 1 1 auto; min-width: 0; gap: 3px; justify-items: start; }
+.dsh-output-live-note { max-width: 100%; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: var(--dsh-content-font-size-secondary, 13px); }
+[data-chat-running] > .dsh-output-live-note { box-sizing: border-box; padding-inline-start: 20px; }
+.dsh-output-live-note > span { animation: dsh-output-live-note-in .18s ease-out; }
+html[data-dsh-output-renderer="cards"] :is([data-slot="conversation.chat.flow"], [data-chat-flow]):has(.dsh-output-assistant[data-output-running][data-output-visible-answer]) .dsh-output-live-note { display: none; }
+.dsh-output-summary-panel { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: 4px; }
+.dsh-output-summary-panel[data-output-summary-live] { padding-inline-start: 20px; }
+.dsh-output-summary-panel[data-summary-view="recap"] { border-inline-start: 1px solid var(--dsw-alias-border-l2); padding-inline-start: 12px; margin-block: 4px; }
+.dsh-output-summary { margin: 3px 0 7px; color: var(--dsw-alias-label-primary); font-size: var(--output-size, 14px); line-height: 1.65; overflow-wrap: anywhere; white-space: pre-line; }
+.dsh-output-summary[data-output-text-size="large"] { font-size: 16px; }
+.dsh-output-summary.dsh-output-summary-inline { margin: 6px 0 2px; }
+.dsh-output-summary[data-output-summary-new] { animation: dsh-output-live-note-in .18s ease-out; }
+.dsh-output-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes dsh-output-live-note-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dsh-output-live-note > span, .dsh-output-summary[data-output-summary-new] { animation: none; } }
+.dsh-output-preview-timeline:not([hidden]) { display: grid; gap: 6px; margin: 4px 0 0 4px; padding-inline-start: 12px; border-inline-start: 1px solid var(--dsw-alias-border-l2); }
+.dsh-output-preview-timeline > p { margin: 0; }
 html[data-dsh-output-renderer="process"] [data-chat-group-key]:has(.dsh-output-reasoning),
 .dsh-output-preview-process[data-output-layout="process"] { padding-left: 16px; border-left: 2px solid var(--dsw-alias-border-l2); }
 html[data-dsh-output-renderer="process"] [data-chat-group-key] .dsh-output-reasoning,
@@ -117,6 +140,9 @@ html[data-dsh-output-renderer="checklist"] [data-chat-group-key] [data-chat-flow
 .dsh-output-field > * { min-width: 0; max-width: 100%; }
 .dsh-output-field > :last-child { justify-self: end; }
 .dsh-output-field .dsh-output-description { margin: 4px 0 0; }
+.dsh-output-work-steps { display: grid; grid-template-columns: minmax(min(5em, 45%), 1fr) minmax(0, auto); align-items: center; gap: 8px 16px; padding-block: 8px; }
+.dsh-output-work-steps .dsh-output-description { margin: 3px 0 0; overflow-wrap: anywhere; }
+.dsh-output-work-steps > button { min-width: 0; height: auto; min-height: 32px; white-space: normal; }
 .dsh-output-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .dsh-output-settings-status { font-size: 12px; line-height: 1.7; color: var(--dsw-alias-label-secondary); }
 .dsh-output-settings-status[data-error] { color: var(--dsw-alias-state-error-primary); }
@@ -223,8 +249,11 @@ a.dsh-output-websearch-card:focus-visible { outline: 2px solid var(--dsw-alias-l
 /* Concise chat presents the search as a disclosure in the conversation's text flow. */
 .dsh-output-websearch[data-concise] { border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .dsh-output-websearch[data-concise] .dsh-output-websearch-pill { width: fit-content; max-width: 100%; padding: 3px 4px; gap: 6px; color: var(--dsw-alias-label-secondary); border-radius: var(--dsw-radius-xs); }
+.dsh-output-websearch[data-concise] .dsh-output-websearch-copy { flex-direction: row; align-items: baseline; gap: 7px; }
+.dsh-output-websearch[data-concise] .dsh-output-websearch-label { flex: 0 0 auto; font-weight: 400; }
+.dsh-output-websearch[data-concise] .dsh-output-websearch-query { font-size: inherit; }
 .dsh-output-websearch[data-concise] .dsh-output-websearch-globe { width: 16px; height: 16px; border: 0; background: none; color: inherit; }
-.dsh-output-websearch[data-concise] :is(.dsh-output-websearch-stack, .dsh-output-websearch-query, .dsh-output-websearch-fav) { display: none; }
+.dsh-output-websearch[data-concise] :is(.dsh-output-websearch-stack, .dsh-output-websearch-fav) { display: none; }
 .dsh-output-websearch[data-concise] .dsh-output-websearch-body { padding: 6px 0; border: 0; }
 .dsh-output-websearch[data-concise] .dsh-output-websearch-grid { grid-template-columns: minmax(0,1fr); gap: 2px; }
 .dsh-output-websearch[data-concise] .dsh-output-websearch-card { display: grid; grid-template-columns: 2ch minmax(0,1fr); gap: 1px 8px; min-height: 0; padding: 4px; border: 0; background: transparent; }

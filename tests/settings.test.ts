@@ -32,9 +32,11 @@ test('layout, motion, spacing and type size persist independently through the na
   await control.set('density', 'tight')
   await control.set('textSize', 'large')
   await control.set('searchSources', 'hidden')
-  const saved = { searchSources: 'hidden', layout: 'cards', motion: 'smooth', density: 'tight', textSize: 'large' }
+  await control.set('summaryMode', 'recap')
+  const saved = { searchSources: 'hidden', summaryMode: 'recap', layout: 'cards', motion: 'smooth', density: 'tight', textSize: 'large' }
   expect(control.store.getSnapshot().value).toEqual(saved)
-  expect(host.writes).toEqual([['layout', 'cards'], ['motion', 'smooth'], ['density', 'tight'], ['textSize', 'large'], ['searchSources', 'hidden']])
+  expect(host.writes).toEqual([['layout', 'cards'], ['motion', 'smooth'], ['density', 'tight'], ['textSize', 'large'],
+    ['searchSources', 'hidden'], ['summaryMode', 'recap']])
   control.dispose()
   const reloaded = createPreferences(host.api)
   expect(reloaded.store.getSnapshot().value).toEqual(saved)
@@ -43,6 +45,9 @@ test('layout, motion, spacing and type size persist independently through the na
 })
 test.each(['manual', 'auto', 'hidden'] as const)('host accepts concise source mode %s', mode => {
   expect(Config({ searchSources: mode }).searchSources.get()).toBe(mode)
+})
+test.each(['along', 'latest', 'recap'] as const)('host accepts summary mode %s', mode => {
+  expect(Config({ summaryMode: mode }).summaryMode.get()).toBe(mode)
 })
 test('a refused write restores accepted appearance and exposes failure', async () => {
   const host = form(false)
@@ -61,7 +66,7 @@ test.each(['process', 'checklist'] as const)('%s is accepted by the Host and sur
   await control.set('layout', layout)
   control.dispose()
   const reloaded = createPreferences(host.api)
-  expect(reloaded.store.getSnapshot().value).toEqual({ searchSources: 'manual', layout, motion: 'smooth', density: 'tight', textSize: 'large' })
+  expect(reloaded.store.getSnapshot().value).toEqual({ ...DEFAULTS, layout, motion: 'smooth', density: 'tight', textSize: 'large' })
   reloaded.dispose()
 })
 test('read-only settings do not make promises about persistence', async () => {
@@ -101,7 +106,7 @@ test('malformed persisted values fall back inside the owning namespace', () => {
 test.each(['split', 'timeline', 'compact'] as const)('legacy %s loads in the Host and reads as reader without changing saved values', layout => {
   const stored = { layout, motion: 'smooth', density: 'tight', textSize: 'large' } as const
   const accepted = Config(stored)
-  expect(preferences(stored)).toEqual({ searchSources: 'manual', layout: 'reader', motion: 'smooth', density: 'tight', textSize: 'large' })
+  expect(preferences(stored)).toEqual({ ...DEFAULTS, motion: 'smooth', density: 'tight', textSize: 'large' })
   expect(stored.layout).toBe(layout)
   expect(accepted.layout.get()).toBe(layout)
   expect(accepted.motion.get()).toBe('smooth')

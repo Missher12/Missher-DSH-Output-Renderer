@@ -64,23 +64,26 @@ function renderSettings(value: Partial<State>) {
 
 test('the concise preview folds through the same shared control the live seat uses', () => {
   const html = renderSettings({ value: { ...DEFAULTS, layout: 'cards' } })
-  expect(html).toContain('dsh-output-thinking-toggle')
+  expect(html).toContain('data-output-process-toggle')
   expect(html).toContain('aria-expanded="false"')
   expect(html).toContain(zh.previewSample)
   expect(html).toContain(zh.collapsedDefault)
   expect(html).not.toContain(zh.alwaysOpen)
   expect(html).toContain(zh.thinkingHintConcise)
+  for (const label of [zh.summaryMode, zh.summaryAlong, zh.summaryLatest, zh.summaryRecap]) expect(html).toContain(label)
   // The concise sample describes folding; it must not keep the fully-expanded note.
   expect(html).toContain(zh.noteConcise)
   expect(html).not.toContain(zh.note)
   // The preview is labelled sample content; it never claims a live thinking phase.
-  expect(html).toContain(zh.thinkingSettled)
+  expect(html).toContain(zh.previewElapsed)
+  expect(html).toContain(zh.webSearchDone)
   expect(html).not.toContain(zh.thinkingRunning)
 })
 
 test.each(['reader', 'process', 'checklist'] as const)('%s still previews the reasoning fully expanded', layout => {
   const html = renderSettings({ value: { ...DEFAULTS, layout } })
-  expect(html).not.toContain('dsh-output-thinking-toggle')
+  expect(html).not.toContain('data-output-process-toggle')
+  expect(html).not.toContain(zh.summaryMode)
   expect(html).toContain(zh.thinkingHint)
   expect(html).toContain(zh.alwaysOpen)
   // Only the reader preview reuses the fully-expanded note. The process previews carry their own

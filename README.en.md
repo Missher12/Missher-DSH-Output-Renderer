@@ -6,10 +6,11 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
-`1.0.0` optimizes search-result processing and source expansion while keeping these output-surface features:
+`1.1.0` adds stage summaries to Concise chat and improves how it displays tool activity.
 
 - **Web search source cards**: a root `web_search` call shows a source pill that is collapsed by default; click to expand three cards plus "more sources", then expand to all. It reads only persisted `meta.sources`, adds no search backend and fetches no favicons. Hosts without `tool.call.toolview` keep the native row; `web_fetch` and PTC child calls keep the generic presentation.
-- **Concise conclusion mode**: after the final answer step settles, Concise conversation keeps only the final answer and no process control. Thinking, ordinary tool rows and other steps in the same group are hidden, but the `web_search` source pill remains available, collapsed by default and expandable on click. While running, the process remains visible with at most one "Thought" row per group; interrupted and the other three layouts keep their previous behavior.
+- **Concise chat**: select the elapsed time to review the activity in order. Stage summaries can follow the activity, show the latest only, or show a recap. They use public progress updates and recorded tool results. Each search contains its own sources.
+- **Work details shortcut**: supported DSH versions show “Open output appearance” in General Settings. Disabling the plugin restores the native work-details controls and their saved values.
 
 **1.0.7** limits streaming listeners to active replies and observes text width only while fade-in is enabled for an active reply. [v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [Validation notes](./VALIDATION.md)
 
@@ -28,13 +29,13 @@ The two screenshots are real Web pages of official npm DSH `0.2.1-alpha.5`. Thei
 | Layout | Presentation |
 | --- | --- |
 | Clear reading | Continuous, single-column text with quiet tool details |
-| Concise conversation | Single-column answers; thinking folds while running with one Thought row, and only the conclusion remains after the final answer |
+| Concise conversation | Single-column answers with a step-by-step process under the elapsed time |
 | Deep process, simple reply | The full process followed by a distinct final answer |
 | Task checklist | Actual assistant step numbers with running, output-complete or stopped states |
 
 Use **Settings → Output appearance** to choose the layout, 14/16 px text, comfortable/compact spacing and streaming effect. Changes save automatically. Equal-height cards become a single column in a narrow panel; **Replay output** previews the effect.
 
-- Concise conversation folds thinking while running and keeps at most one Thought row per group. After the final answer it hides the same group's ordinary tools and other steps, keeps the search source pill, and provides no process control. Other layouts retain their presentation; individual tools and tool-only groups still fold independently.
+- Search links in Concise chat can open on click, expand after the search or stay hidden. Automatically expanded links are visible when the process is open. Hiding links keeps the search activity and query available.
 - Web search source cards appear only when the host declares `tool.call.toolview`; source titles and links stay plain text or safe http(s) links.
 - Code, tables, images and file actions use native host components. The process layout does not summarize or truncate answers. A checklist's output-complete state does not mean that a tool or task succeeded.
 - Frame-synchronized output uses `requestAnimationFrame` without a fixed 30/60 fps cap. Fade-in affects only arriving text. Reduced-motion settings are respected, and stopping, finishing or hiding the page clears buffers and animations.
@@ -42,7 +43,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.0.7 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.0.7/missher-dsh-output-renderer-1.0.7.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.0.7/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.1.0 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/missher-dsh-output-renderer-1.1.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -52,7 +53,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.0.7.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.1.0.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -60,7 +61,7 @@ The Electron-managed `desktop` profile must use desktop plugin management. A Rel
 
 ## Data and permissions
 
-The plugin saves layout, motion, spacing and text-size preferences through the host ConfigForm under `output-renderer`. Defaults are clear reading, new-text fade-in, comfortable spacing and 14 px. Legacy `split`, `timeline` and `compact` settings are read as clear reading without rewriting stored values on read. When a host snapshot no longer carries the retired `mode` field, the host's own `writable` flag decides; when the field is present, only `host` may write and `memory` or an unknown value stays read-only.
+The plugin saves layout, search sources, stage summaries, motion, spacing and text-size preferences through the host ConfigForm under `output-renderer`. Defaults are clear reading, new-text fade-in, comfortable spacing and 14 px. Legacy `split`, `timeline` and `compact` settings are read as clear reading without rewriting stored values on read. When a host snapshot no longer carries the retired `mode` field, the host's own `writable` flag decides; when the field is present, only `host` may write and `memory` or an unknown value stays read-only.
 
 It reads existing assistant content for display, creates no separate session database, and does not rewrite responses or attachments. It makes no model-service calls and adds no telemetry or API-credential configuration. Native host access controls and actions still handle images, files and links. Disabling or uninstalling removes plugin styles and subscriptions without deleting sessions, attachments or other plugins' settings; the host determines cleanup of this plugin's own preferences.
 
@@ -68,7 +69,7 @@ It reads existing assistant content for display, creates no separate session dat
 
 | Scope | Evidence and limits |
 | --- | --- |
-| Current version `1.0.7` | 148 tests, host and client type checks, and an isolated build. Completed replies release streaming listeners and retain the full text. |
+| `1.0.7` | 148 tests, host and client type checks, and an isolated build. Completed replies release streaming listeners and retain the full text. |
 | Previous version `1.0.0` | Host/client type checks, 134 tests and an isolated build passed; no installation or real DSH page acceptance in this round. |
 | Local DSH `0.2.1-rc.4` (historical) | 0.2.3: host/client type checks, 131 tests, isolated build and mock group-DOM conclusion/single-thinking/retained-search checks passed; `tool.call.toolview` and the `turn-process` projection are implemented against this version's contract. Installed in the local `desktop` profile (0.2.3); conclusion behavior was confirmed on 0.2.1; the 0.2.3 collapsed search and retained sources were not separately re-tested in the real page. |
 | Installed community `0.2.1-rc.2` | 0.1.4: disclosure, in-flight choice retention, real state/interruption, native tools/images, settings preview/save/refresh/failure rollback, dark narrow layout and disable restoration on isolated synthetic data. |

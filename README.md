@@ -4,12 +4,13 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.0.7**。这是可卸载的界面插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.1.0**。这是可卸载的界面插件，需要已有 DSH 宿主。
 
-`1.0.0` 优化搜索结果处理和来源展开，保留以下输出界面能力：
+`1.1.0` 更新了「简洁对话」的阶段小结和过程显示。
 
 - **Web 搜索来源卡片**：宿主 `web_search` 的根调用显示来源胶囊，默认折叠；点击展开 3 张来源卡片 + “还有 N 个来源”，可继续展开全部。只使用宿主已记录的 `meta.sources`，不抓取 favicon、不新增搜索后端。宿主没有 `tool.call.toolview` 时保留原生行，`web_fetch` 与 PTC 子调用不走富卡片。
-- **简洁对话结论模式**：最终答案步骤完成后只保留最终答复，不显示“查看过程”；思考、普通工具行和同组中间步骤收起，但 **web_search 来源胶囊保留且默认折叠**，点击仍可展开来源网页。运行中仍显示过程，但同一组只保留一个“已思考”行；中断和其他三种布局保持原行为。
+- **简洁对话**：工具过程默认收进“用时”。生成时保留原生的“深度求索中”和计时。阶段小结可以随过程出现、只看最新或保留小结。小结使用模型公开的阶段说明和已记录的工具结果。搜索来源跟随各自的搜索节点。
+- **工作步骤入口**：支持的 DSH 版本会在通用设置提供“打开输出外观”。停用插件后，DSH 恢复显示原来的工作步骤选项和已保存的值。
 
 **1.0.7** 将流式输出的监听限制在答复生成期间。结束后立即释放监听，淡入模式才观察正文宽度。[v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [验证记录](./VALIDATION.md)
 
@@ -28,13 +29,13 @@
 | 布局 | 呈现方式 |
 | --- | --- |
 | 清晰阅读 | 连续单列正文，弱化工具区域的视觉干扰 |
-| 简洁对话 | 单列回答；运行中折叠思考且只保留一个“已思考”，最终答案完成后只留结论 |
+| 简洁对话 | 单列回答，点击用时展开逐条过程 |
 | 深想简答 | 完整展示过程，末尾答复独立收尾 |
 | 任务清单 | 按实际助手步骤编号，显示输出中、输出完成或已停止 |
 
 在 **设置 → 输出外观** 选择布局、14/16 px 字号、舒适/紧凑间距和动效，修改自动保存。四张选项卡片等高排列，窄窗口自动转为单列；可用“重播输出”查看动效。
 
-- 简洁对话在运行中折叠思考且同一组只保留一个“已思考”行；最终答案完成后隐藏同组普通工具、其他步骤和过程，保留搜索来源胶囊，不提供过程回看按钮。其他布局沿用原来的展示方式。工具条目和纯工具组可独立展开/收起。
+- 简洁对话的搜索来源支持“点击查看”“搜完展开”和“隐藏链接”。搜完自动展开的来源随整轮过程一同收起，展开用时时可直接查看。选择隐藏链接时，仍可查看搜索动作和搜索词。
 - Web 搜索来源卡片只在宿主声明 `tool.call.toolview` 时接管根 `web_search`；来源标题/链接按纯文本或 http(s) 外链处理。
 - 代码、表格、图片和文件操作复用宿主组件。深想简答不自动摘要或截断正文；任务清单的“输出完成”不表示工具或任务执行成功。
 - 刷新率同步使用 `requestAnimationFrame`，没有固定 30/60 fps 上限；新增文字淡入只作用于新到达的文字。遵循系统“减少动态效果”，停止、结束和后台切换会清理缓冲及动画。
@@ -42,7 +43,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.0.7 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.0.7/missher-dsh-output-renderer-1.0.7.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.0.7/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.1.0 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/missher-dsh-output-renderer-1.1.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -52,7 +53,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.0.7.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.1.0.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -60,7 +61,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 ## 数据与权限
 
-插件通过宿主 ConfigForm 在 `output-renderer` 命名空间保存布局、动效、间距和字号；默认清晰阅读、新增文字淡入、舒适间距和 14 px。旧 `split`、`timeline`、`compact` 值只读映射为清晰阅读，不在读取时覆写原值。宿主快照不再携带旧 `mode` 字段时以宿主自己的 `writable` 为准；仍然携带时只有 `host` 可写，`memory` 或未知值保持只读。
+插件通过宿主 ConfigForm 在 `output-renderer` 命名空间保存布局、搜索来源、阶段小结、动效、间距和字号。默认清晰阅读、新增文字淡入、舒适间距和 14 px。旧 `split`、`timeline`、`compact` 值只读映射为清晰阅读，不在读取时覆写原值。宿主快照不再携带旧 `mode` 字段时以宿主自己的 `writable` 为准；仍然携带时只有 `host` 可写，`memory` 或未知值保持只读。
 
 插件读取已有助手内容用于显示，不创建独立会话库、不改写回复或附件，不调用模型服务，不新增遥测或 API 凭据配置。图片、文件和链接仍使用宿主的访问控制与原生操作。停用或卸载会清理本插件样式和订阅，不删除会话、附件或其他插件设置；插件偏好本身的清理由宿主决定。
 
@@ -68,7 +69,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 | 检查范围 | 证据与限制 |
 | --- | --- |
-| 当前版本 `1.0.7` | 148 项测试、双端类型检查和构建。验证已完成答复释放流式监听并保留完整正文。 |
+| `1.0.7` | 148 项测试、双端类型检查和构建。验证已完成答复释放流式监听并保留完整正文。 |
 | 历史版本 `1.0.0` | 双端类型检查、134 项测试与隔离构建通过；本轮未安装、未运行真实 DSH 页面验收。 |
 | 本机 DSH `0.2.1-rc.4`（历史记录） | 0.2.3：双端类型检查、131 项测试、隔离构建和 mock 分组 DOM 的结论隐藏/单思考行/搜索胶囊保留检查通过；`tool.call.toolview` 与 `turn-process` 投影已按该版本契约实现。已安装到本机 `desktop` profile（0.2.3）；0.2.1 的结论行为已由用户确认，0.2.3 的搜索默认折叠和结论保留来源仍未在真实页面单独复测。 |
 | 本机社区发行版 `0.2.1-rc.2` | 0.1.4已验：折叠与键盘操作、流中展开保持、实际状态和中断、正文/图片/原生工具、设置预览/保存/刷新/失败回退、暗色窄栏、停用恢复。浏览器使用隔离的本地合成数据。 |

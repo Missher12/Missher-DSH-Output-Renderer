@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -54,7 +52,7 @@ test('a completed search starts collapsed, then expands to three cards and all m
   expect(pill(container).getAttribute('aria-expanded')).toBe('false')
   expect(body(container).hasAttribute('hidden')).toBe(true)
   expect(pill(container).getAttribute('aria-controls')).toBe(body(container).id)
-  expect(screen.getByText('找到 6 个来源')).toBeTruthy()
+  expect(screen.getByText('已搜索网页')).toBeTruthy()
   expect(screen.getByText('“React 19”')).toBeTruthy()
   expect(container.querySelectorAll('.dsh-output-websearch-stack .dsh-output-websearch-fav')).toHaveLength(4)
   fireEvent.click(pill(container))
@@ -97,8 +95,8 @@ test('expanding all sources and collapsing restores the compact set with focus',
   expect(document.activeElement).toBe(container.querySelector('.dsh-output-websearch-more'))
 })
 
-test('a single source uses the singular label and no more control', () => {
-  const { container } = render(view(result({ sources: [source(1)], truncated: false })))
+test('a single source uses the singular label in the standard layout and has no more control', () => {
+  const { container } = render(view(result({ sources: [source(1)], truncated: false }), 'result', 'manual', 'reader'))
   expect(screen.getByText('找到 1 个来源')).toBeTruthy()
   expand(container)
   expect(cards(container)).toHaveLength(1)
@@ -172,15 +170,6 @@ test('preparing has a stable collapsed disclosure and an explicit waiting hint',
   expect(container.querySelectorAll('.dsh-output-websearch-card')).toHaveLength(0)
 })
 
-test('conclusion mode keeps the web_search row while hiding other tools', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/client/styles.css'), 'utf8')
-  const hide = '[data-chat-flow-kind="tool-call"] { display: none !important; }'
-  const keep = '[data-chat-flow-kind="tool-call"]:has(.dsh-output-websearch:not([hidden])) { display: block !important; }'
-  expect(css).toContain(hide)
-  expect(css).toContain(keep)
-  expect(css.indexOf(hide)).toBeLessThan(css.indexOf(keep))
-})
-
 test('automatic sources wait for results and can be collapsed for the rest of the call', () => {
   const page = render(view({ argsRaw: '{"query":"React 19"}' }, 'start', 'auto'))
   expect(pill(page.container).getAttribute('aria-expanded')).toBe('false')
@@ -193,7 +182,10 @@ test('automatic sources wait for results and can be collapsed for the rest of th
 
 test('hidden sources apply to concise results and keep failures and other layouts available', () => {
   const page = render(view(result(), 'result', 'hidden'))
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getByRole('button', { name: /已搜索网页/ }).textContent).toContain('React 19')
+  expand(page.container)
+  expect(body(page.container).textContent).toContain('React 19')
+  expect(cards(page.container)).toHaveLength(0)
   expect(screen.queryAllByRole('link')).toHaveLength(0)
   page.rerender(view(result(undefined, { isError: true }), 'result', 'hidden'))
   expect(screen.getByRole('button', { name: /搜索失败/ })).toBeTruthy()

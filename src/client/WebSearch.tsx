@@ -35,7 +35,7 @@ function SearchDisclosure({ phase, block, t, mode }: ToolProps & { mode: SearchS
   const moreRef = useRef<HTMLButtonElement>(null)
   const collapseRef = useRef<HTMLButtonElement>(null)
   const status = statusOf(model)
-  const rich = !model.isChild && model.valid && !model.isError
+  const rich = mode !== 'hidden' && !model.isChild && model.valid && !model.isError
   const hasSources = rich && model.sources.length > 0
   const open = userOpen ?? (mode === 'auto' && hasSources)
   const visible = expanded ? model.sources : model.sources.slice(0, CARD_LIMIT)
@@ -65,8 +65,7 @@ function SearchDisclosure({ phase, block, t, mode }: ToolProps & { mode: SearchS
     setExpanded(false)
   }
 
-  if (mode === 'hidden' && hasSources) return <section className="dsh-output-websearch" hidden />
-  const label = statusLabel(model, t)
+  const label = mode !== null && status === 'done' ? t('webSearchDone') : statusLabel(model, t)
   const stack = rich && model.sources.length > 0 ? model.sources.slice(0, 4) : []
   const extra = rich && model.sources.length > 4 ? model.sources.length - 4 : 0
   return <section className="dsh-output-websearch" data-websearch-status={status} data-websearch-phase={phase} data-concise={mode !== null || undefined}
@@ -93,7 +92,8 @@ function SearchDisclosure({ phase, block, t, mode }: ToolProps & { mode: SearchS
     <div id={bodyId} className="dsh-output-websearch-body" hidden={!open}>
       {open && model.query && <p className="dsh-output-websearch-query-full">{`“${model.query}”`}</p>}
       {model.isError ? <p className="dsh-output-websearch-error">{model.errorDetail ?? t('webSearchFailedDetail')}</p>
-        : model.isChild ? <Fallback model={model} text={t('webSearchNoDetails')} />
+        : mode === 'hidden' && phase === 'result' ? null
+          : model.isChild ? <Fallback model={model} text={t('webSearchNoDetails')} />
           : phase === 'preparing' ? <p className="dsh-output-websearch-muted">{t('webSearchPreparingHint')}</p>
             : phase === 'start' ? <Skeleton />
               : !model.valid ? <Fallback model={model} text={t('webSearchNoDetails')} />

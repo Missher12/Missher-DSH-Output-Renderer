@@ -7,6 +7,7 @@ import type { OutputInjected } from '../src/client/Assistant.tsx'
 vi.mock('../src/client/styles.css', () => ({ default: '/* inert during this lifecycle unit */' }))
 vi.mock('../src/client/Assistant.tsx', () => ({ Assistant: () => null }))
 vi.mock('../src/client/Settings.tsx', () => ({ Settings: () => null }))
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ Button: () => null }))
 
 const MARKER = 'data-dsh-output-renderer'
 const CSS = 'style[data-plugin-css="output-renderer"]'
@@ -43,7 +44,7 @@ function host(overrides: Overrides = {}) {
   const waits = new Map<string, () => SlotInjectionEffect>()
   const contributions = new Map<string, (() => void)[]>()
   const registered: string[] = []
-  const registrations: { name: string; key?: string; priority?: number; locale?: string; inject?: (sessionId?: string) => OutputInjected }[] = []
+  const registrations: { name: string; id?: string; key?: string; order?: number; priority?: number; locale?: string; inject?: (sessionId?: string) => OutputInjected }[] = []
   let unloaded = false
 
   const form = {
@@ -171,7 +172,7 @@ test('native takeover starts only once the assistant seat is really registered a
   expect(document.head.querySelectorAll(CSS)).toHaveLength(1)
 
   created.declare('conversation.chat.node')
-  expect(created.registered).toEqual(['conversation.chat.node'])
+  expect(created.registrations.map(entry => entry.key)).toEqual(['assistant-step', 'turn-process'])
   expect(document.documentElement.getAttribute(MARKER)).toBe(DEFAULTS.layout)
 
   created.collapse('conversation.chat.node')
@@ -256,6 +257,46 @@ test('the settings page registers on its own without a chat declaration', () => 
   expect(document.documentElement.hasAttribute(MARKER)).toBe(false)
 })
 
+test('the original work-steps row is shadowed only while chat and the output settings page are available', () => {
+  const general = 'settings.general.item'
+  const settings = 'settings.section'
+  const chat = 'conversation.chat.node'
+  const created = host()
+  booted.push(created)
+  const listeners = new Map<string, () => void>()
+  const native: { options: { id: string; order: number } }[] = []
+  Object.assign(created.ctx.slots as object, {
+    entries: (name: string) => [
+      ...(name === general ? native : []),
+      ...created.registrations.filter(record => record.name === name).map(options => ({ options })),
+    ],
+    subscribe: (name: string, listener: () => void) => {
+      listeners.set(name, listener)
+      return () => listeners.delete(name)
+    },
+  })
+  apply(created.ctx as unknown as Parameters<typeof apply>[0])
+  expect(created.waits.has(general)).toBe(false)
+  created.declare(chat)
+  created.declare(general)
+  expect(created.registrations.some(record => record.name === general)).toBe(false)
+
+  created.declare(settings)
+  listeners.get(settings)!()
+  expect(created.registrations.some(record => record.name === general)).toBe(false)
+  native.push({ options: { id: 'transcript-view', order: 12 } })
+  listeners.get(general)!()
+  expect(created.registrations.find(record => record.name === general)).toEqual({
+    name: general, id: 'transcript-view', order: 12, priority: -10, locale: 'missher.output-renderer',
+  })
+
+  created.collapse(settings)
+  listeners.get(settings)!()
+  expect(created.registrations.some(record => record.name === general)).toBe(false)
+  created.collapse(chat)
+  expect(listeners.size).toBe(0)
+})
+
 test('a host missing a required face is named and left completely untouched', () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   const created = boot({ locale: { register: () => () => {} } })
@@ -333,14 +374,14 @@ test('a form still waiting for its first accepted section is installed, not trea
   expect([...created.waits.keys()].sort()).toEqual(['conversation.chat.node', 'settings.section', 'tool.call.toolview'])
   expect(document.head.querySelectorAll(CSS)).toHaveLength(1)
   created.declare('conversation.chat.node')
-  expect(created.registered).toEqual(['conversation.chat.node'])
+  expect(created.registrations.map(entry => entry.key)).toEqual(['assistant-step', 'turn-process'])
   expect(document.documentElement.getAttribute(MARKER)).toBe(DEFAULTS.layout)
 })
 
 test('unloading the plugin fiber clears pending waits, registrations, subscriptions, style and marker', () => {
   const created = boot()
   created.declare('conversation.chat.node')
-  expect(created.registered).toEqual(['conversation.chat.node'])
+  expect(created.registrations.map(entry => entry.key)).toEqual(['assistant-step', 'turn-process'])
   expect(created.subscribers.size).toBe(1)
   expect(document.documentElement.getAttribute(MARKER)).toBe(DEFAULTS.layout)
   expect(document.head.querySelectorAll(CSS)).toHaveLength(1)

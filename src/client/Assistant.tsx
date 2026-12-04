@@ -11,6 +11,7 @@ import type { Translate } from './locales.ts'
 import { StreamMarkdown } from './stream.tsx'
 import { StepLabel } from './StepLabel.tsx'
 import { ThinkingDisclosure, useThinkingOpen, type ThinkingStatus } from './Thinking.tsx'
+import { publicProgress } from './stage-summary.ts'
 
 export type FileMenuTrigger = (path: string) => HTMLAttributes<HTMLElement>
 type FileMentions = (owner: Parameters<ChatNodeViewProps<'assistant-step'>['fileMentions']>[0],
@@ -19,7 +20,7 @@ type FileMentions = (owner: Parameters<ChatNodeViewProps<'assistant-step'>['file
 export interface OutputInjected {
   hooks: { outputPreferences: ObservableSnapshot<ReturnType<PreferencesController['store']['getSnapshot']>> }
   outputText: Translate
-  /** Viewed Session injected by the host; drives turn-scoped conclusion CSS. */
+  /** Viewed Session injected by the host; keeps disclosure and file actions scoped to this chat. */
   sessionId?: string
   /** Newer Chat owners expose this through the deliverables service, rather than common props. */
   fileMentions?: FileMentions
@@ -53,22 +54,9 @@ type Props = Omit<ChatProps, 'fileMentions'> & {
   }) => HTMLAttributes<HTMLElement> }
 }
 
-/** A Turn can span several process groups, separated by questions or steering input. */
-function conclusionStyles(sessionId: string, turn: number): string {
-  const session = sessionId.replace(/[^A-Za-z0-9_-]/gu, character => `\\${character.codePointAt(0)!.toString(16)} `)
-  const row = `html[data-dsh-output-renderer="cards"] [data-conversation-session="${session}"][data-conversation-region="chat"] [data-chat-turn="${turn}"]`
-  return `
-${row}[data-chat-group-key]:not(:has(.dsh-output-assistant[data-output-conclusion] .dsh-output-answer, .dsh-output-websearch:not([hidden]))),
-${row}[data-chat-group-key] > div:first-child,
-${row}[data-chat-flow-kind="tool-call"]:not(:has(.dsh-output-websearch:not([hidden]))),
-${row}[data-chat-flow-kind="assistant-step"]:not(:has(.dsh-output-assistant[data-output-conclusion] .dsh-output-answer)) { display: none !important; }
-${row}[data-chat-group-key] > [data-step-process-body] { display: block !important; content-visibility: visible !important; max-height: none; overflow: visible; mask-image: none; scrollbar-gutter: auto; }
-`
-}
-
 export const Assistant = memo(function Assistant({ node, groupPart, sessionId, useTurnData, openFile, renderMessageImages,
   renderFactorySlot, loadImage, fileMentions, resolveFilePath, useContextMenu, useOutputPreferences, outputText, t }: Props) {
-  const { motion, layout, density, textSize } = useOutputPreferences(state => state.value)
+  const { motion, layout, density, textSize, summaryMode } = useOutputPreferences(state => state.value)
   const getTriggerProps = useContextMenu?.().getTriggerProps
   const getFileTriggerProps = useMemo<FileMenuTrigger | undefined>(() =>
     getTriggerProps && resolveFilePath && sessionId ? path => getTriggerProps(() => ({
@@ -79,8 +67,7 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   // Only the final block can still grow. Earlier blocks are closed by the block after them,
   // so frame buffering must settle them instead of holding their last grapheme until the step ends.
   const streamingIndex = running ? data.blocks.length - 1 : -1
-  // "简洁对话" reads as one column; while running it focuses on the live reasoning, and a settled
-  // final answer folds the whole process group behind one disclosure. Other layouts stay fully open.
+  // Concise chat uses the Turn's elapsed control for recorded thinking and tool activity.
   const concise = layout === 'cards'
   // The step status is not the thinking status: a running step that already appended text or a tool
   // call has finished its reasoning. Only the last block of a running step can still be growing.
@@ -99,6 +86,9 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   const finalAnswer = turnProcess?.answerStep === data.step
     || (turnProcess !== undefined && turnProcess.answerStep === null
       && turn?.status === 'closed' && data.finalNode !== undefined && finalStep?.step === data.step)
+  const closingStep = turn?.status === 'closed' && finalStep?.step === data.step
+  const summaryInHeader = concise && summaryMode !== 'along' && turnProcess !== undefined
+    && !finalAnswer && !closingStep && publicProgress(data) !== undefined
   const owner = useMemo<TurnTailOwnerProps | undefined>(() => {
     if (turn?.status !== 'closed' || !data.finalNode || tail?.closing?.finalNode.seq !== data.finalNode.seq) return undefined
     return { turn, seq: data.finalNode.seq, openFile }
@@ -150,7 +140,7 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
       reasoning.push(<StreamMarkdown key={index} text={block.text} running={index === streamingIndex}
         motion={motion} labels={labels} compact />)
     } else if (block.kind === 'text') {
-      if (!block.text.trim()) continue
+      if (!block.text.trim() || summaryInHeader) continue
       response.push(<StreamMarkdown key={index} text={block.text} running={index === streamingIndex} motion={motion} labels={labels}
         mentions={mentions} pathImages={pathImages} />)
     } else if (block.kind === 'image') {
@@ -169,9 +159,14 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   const hasReasoning = data.blocks.some(block => block.kind === 'reasoning' && block.text.trim())
   const hasResponse = data.blocks.some(block => block.kind === 'text' ? block.text.trim()
     : block.kind !== 'reasoning' && block.kind !== 'tool-call')
-  // A settled final answer keeps only the answer. `turn-process` is the host's own final-answer
-  // boundary; without it, keep the previous concise behavior instead of guessing.
+  // Tag the final answer so the Turn seat can fold the earlier replies independently.
   const conclusion = concise && data.status === 'settled' && hasResponse && finalAnswer
+  // Keep an ongoing reply visible until it becomes a tool-bearing step. Preserve the last
+  // partial reply after a stop, when the Turn can no longer acquire a settled answer.
+  const visibleAnswer = concise && response.length > 0 && (
+    running && !data.blocks.some(block => block.kind === 'tool-call')
+    || data.status === 'interrupted' && turn?.status === 'closed' && finalStep?.step === data.step
+  )
   // Exactly one interruption notice. The fold row owns it only when the reasoning itself was the
   // last real block of an interrupted step — the same phase test as `reasoningActive`, not "no answer
   // text yet": a step that stopped after a tool call or an empty text block has already closed its
@@ -193,10 +188,9 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   return <div className={`dsh-output-assistant${checklistStep ? ' dsh-output-checklist-step' : ''}`} data-output-layout={layout} data-output-part={groupPart}
     data-output-density={density} data-output-text-size={textSize}
     data-output-both={reasoning.length > 0 && response.length > 0 || undefined} data-output-running={running || undefined}
-    data-output-conclusion={conclusion || undefined}>
-    {conclusion && response.length > 0 && sessionId && <style>{conclusionStyles(sessionId, data.turn)}</style>}
+    data-output-conclusion={conclusion || undefined} data-output-visible-answer={visibleAnswer || undefined}>
     {checklistStep && <StepLabel step={data.step} status={data.status} text={outputText} />}
-    {!conclusion && reasoning.length > 0 && (concise
+    {reasoning.length > 0 && (concise
         // The row carries the interruption only when the reasoning itself stopped there; otherwise it
         // names a finished process and the single stopped chip stays with the response seat.
         ? <ThinkingDisclosure id={thinkingBodyId} status={thinkingStatus} text={outputText}

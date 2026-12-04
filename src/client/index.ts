@@ -8,8 +8,10 @@ import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { ENTRY_ID, PACKAGE_ID, type Preferences } from '../preferences.ts'
 import { createPreferences, type PreferencesController } from './settings.ts'
 import { Assistant, type OutputInjected } from './Assistant.tsx'
+import { TurnProcess } from './TurnProcess.tsx'
 import { WebSearchRow } from './WebSearch.tsx'
 import { Settings, type SettingsInjected } from './Settings.tsx'
+import { installWorkStepsSettings } from './WorkStepsSettings.tsx'
 import { NS, en, zh } from './locales.ts'
 import styles from './styles.css'
 
@@ -149,7 +151,11 @@ export function apply(ctx: Context): void {
     ctx.slots.register({
       name: ASSISTANT_SLOT, key: 'assistant-step', priority: -10, locale: 'chat', inject: injectOutput,
     }, Assistant),
+    ctx.slots.register({
+      name: ASSISTANT_SLOT, key: 'turn-process', priority: -10, locale: 'chat', inject: injectOutput,
+    }, TurnProcess),
     installTakeover(controller),
+    installWorkStepsSettings(ctx),
   ])
   // A host without this keyed Tool slot keeps its native web row: the callback below simply
   // never runs. On 0.2.1-rc.4 the built-in web_search row sits at priority 0, so -10 is the
