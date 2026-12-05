@@ -10,6 +10,9 @@ import { createPreferences, type PreferencesController } from './settings.ts'
 import { Assistant, type OutputInjected } from './Assistant.tsx'
 import { TurnProcess } from './TurnProcess.tsx'
 import { WebSearchRow } from './WebSearch.tsx'
+import { ReadImageRow } from './ReadImage.tsx'
+import { ReportedProgress } from './ReportedProgress.tsx'
+import { PROGRESS_TOOL } from '../progress-report.ts'
 import { Settings, type SettingsInjected } from './Settings.tsx'
 import { installWorkStepsSettings } from './WorkStepsSettings.tsx'
 import { NS, en, zh } from './locales.ts'
@@ -160,9 +163,14 @@ export function apply(ctx: Context): void {
   // A host without this keyed Tool slot keeps its native web row: the callback below simply
   // never runs. On 0.2.1-rc.4 the built-in web_search row sits at priority 0, so -10 is the
   // shadowing slot rather than a same-priority duplicate that would throw at load.
-  ctx.slots.inject(TOOL_SLOT, () => ctx.slots.register({
-    name: TOOL_SLOT, key: 'web_search', priority: -10, locale: NS, inject: injectOutput,
-  }, WebSearchRow))
+  ctx.slots.inject(TOOL_SLOT, () => [
+    ctx.slots.register({ name: TOOL_SLOT, key: 'web_search', priority: -10, locale: NS, inject: injectOutput }, WebSearchRow),
+    ctx.slots.register({ name: TOOL_SLOT, key: PROGRESS_TOOL, priority: -10, inject: injectOutput }, ReportedProgress),
+  ])
+  // Wait for the host's read_image gallery contract before replacing its row.
+  ctx.slots.inject('tool.call.images', () => ctx.slots.register({
+    name: TOOL_SLOT, key: 'read_image', priority: -10, locale: NS,
+  }, ReadImageRow))
   // The settings page never touches native output, so it keeps its own independent declaration.
   ctx.slots.inject(SETTINGS_SLOT, () => ctx.slots.register({
     name: SETTINGS_SLOT, id: ENTRY_ID, order: 14, label: () => outputText('section'), locale: NS,

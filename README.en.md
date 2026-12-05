@@ -6,7 +6,7 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
-`1.1.0` adds stage summaries to Concise chat and improves how it displays tool activity.
+`1.1.7` prompts the main model in Concise chat to report findings and next steps at milestones based on completed tool results. The renderer shows the model’s wording in the conversation. Image-reading steps have expandable thumbnails that open in the DSH viewer.
 
 - **Web search source cards**: a root `web_search` call shows a source pill that is collapsed by default; click to expand three cards plus "more sources", then expand to all. It reads only persisted `meta.sources`, adds no search backend and fetches no favicons. Hosts without `tool.call.toolview` keep the native row; `web_fetch` and PTC child calls keep the generic presentation.
 - **Concise chat**: select the elapsed time to review the activity in order. Stage summaries can follow the activity, show the latest only, or show a recap. They use public progress updates and recorded tool results. Each search contains its own sources.

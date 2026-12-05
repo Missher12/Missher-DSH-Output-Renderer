@@ -166,7 +166,7 @@ afterEach(() => {
 
 test('native takeover starts only once the assistant seat is really registered and ends with it', () => {
   const created = boot()
-  expect([...created.waits.keys()].sort()).toEqual(['conversation.chat.node', 'settings.section', 'tool.call.toolview'])
+  expect([...created.waits.keys()].sort()).toEqual(['conversation.chat.node', 'settings.section', 'tool.call.images', 'tool.call.toolview'])
   expect(created.registered).toEqual([])
   expect(document.documentElement.hasAttribute(MARKER)).toBe(false)
   expect(document.head.querySelectorAll(CSS)).toHaveLength(1)
@@ -353,8 +353,11 @@ test('a config service that resolves no form at all is reported once, not per me
 test('the web search view shadows its keyed Tool slot at a lower priority and leaves on collapse', () => {
   const created = boot()
   created.declare('tool.call.toolview')
-  expect(created.registered).toEqual(['tool.call.toolview'])
-  expect(created.registrations).toEqual([{ name: 'tool.call.toolview', key: 'web_search', priority: -10, locale: 'missher.output-renderer', inject: expect.any(Function) }])
+  expect(created.registered).toEqual(['tool.call.toolview', 'tool.call.toolview'])
+  expect(created.registrations).toEqual([
+    { name: 'tool.call.toolview', key: 'web_search', priority: -10, locale: 'missher.output-renderer', inject: expect.any(Function) },
+    { name: 'tool.call.toolview', key: 'report_stage_progress', priority: -10, inject: expect.any(Function) },
+  ])
   const store = created.registrations[0]!.inject!().hooks.outputPreferences
   created.sync({ value: { ...DEFAULTS, layout: 'cards', searchSources: 'hidden' } })
   expect(store.getSnapshot().value.searchSources).toBe('hidden')
@@ -364,6 +367,16 @@ test('the web search view shadows its keyed Tool slot at a lower priority and le
   expect(created.registered).toEqual([])
 })
 
+test('the image row shadows the native read_image view only while its gallery slot is available', () => {
+  const created = boot()
+  created.declare('tool.call.toolview')
+  expect(created.registrations.map(entry => entry.key)).toEqual(['web_search', 'report_stage_progress'])
+  created.declare('tool.call.images')
+  expect(created.registrations.map(entry => entry.key)).toEqual(['web_search', 'report_stage_progress', 'read_image'])
+  created.collapse('tool.call.images')
+  expect(created.registrations.map(entry => entry.key)).toEqual(['web_search', 'report_stage_progress'])
+})
+
 test('a form still waiting for its first accepted section is installed, not treated as missing', () => {
   const created = boot({ form: {
     getSnapshot: () => ({ value: undefined, base: undefined, user: undefined, revision: undefined,
@@ -371,7 +384,7 @@ test('a form still waiting for its first accepted section is installed, not trea
     subscribe: () => () => {},
     set: async () => false,
   } })
-  expect([...created.waits.keys()].sort()).toEqual(['conversation.chat.node', 'settings.section', 'tool.call.toolview'])
+  expect([...created.waits.keys()].sort()).toEqual(['conversation.chat.node', 'settings.section', 'tool.call.images', 'tool.call.toolview'])
   expect(document.head.querySelectorAll(CSS)).toHaveLength(1)
   created.declare('conversation.chat.node')
   expect(created.registrations.map(entry => entry.key)).toEqual(['assistant-step', 'turn-process'])

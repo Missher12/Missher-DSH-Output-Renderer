@@ -4,9 +4,9 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.1.0**。这是可卸载的界面插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.1.7**。这是可卸载的插件，需要已有 DSH 宿主。
 
-`1.1.0` 更新了「简洁对话」的阶段小结和过程显示。
+`1.1.7` 在「简洁对话」的长任务取得几次工具结果后，提醒主模型用自己的话汇报已确认的发现和下一步。插件把模型的原话显示在对话过程里。
 
 - **Web 搜索来源卡片**：宿主 `web_search` 的根调用显示来源胶囊，默认折叠；点击展开 3 张来源卡片 + “还有 N 个来源”，可继续展开全部。只使用宿主已记录的 `meta.sources`，不抓取 favicon、不新增搜索后端。宿主没有 `tool.call.toolview` 时保留原生行，`web_fetch` 与 PTC 子调用不走富卡片。
 - **简洁对话**：工具过程默认收进“用时”。生成时保留原生的“深度求索中”和计时。阶段小结可以随过程出现、只看最新或保留小结。小结使用模型公开的阶段说明和已记录的工具结果。搜索来源跟随各自的搜索节点。

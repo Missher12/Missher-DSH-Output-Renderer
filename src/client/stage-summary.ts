@@ -1,5 +1,7 @@
 import type { AssistantChatData, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { OutputKey, Translate } from './locales.ts'
+import { imageCountLabel, readImageAttachments } from './read-image.ts'
+import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 
 export interface StageSummary {
   id: string
@@ -8,8 +10,10 @@ export interface StageSummary {
   afterCallId?: string
 }
 
-const CALLS_PER_SUMMARY = 3
-const MILESTONE_GAP_MS = 6000
+const FIRST_BATCH_SIZE = 3
+const NEXT_BATCH_SIZE = 6
+const SUMMARY_GAP_MS = 16_000
+const FIXED_SUMMARIES_PER_STRETCH = 3
 const PUBLIC_TEXT_LIMIT = 420
 
 function shortened(value: string, limit: number): string {
@@ -40,8 +44,9 @@ function toolSummary(call: ToolCallBlock): ToolSummary {
   const fileName = () => (argument('file_path') ?? argument('path'))?.split(/[\\/]/u).at(-1)
   switch (call.name) {
     case 'read':
-    case 'read_image':
       return { action: 'activityReadFile', detail: fileName() }
+    case 'read_image':
+      return { action: 'activityViewImage', detail: fileName() }
     case 'grep':
     case 'glob':
       return { action: 'activitySearchFiles', detail: argument('pattern') }
@@ -66,14 +71,15 @@ function toolSummary(call: ToolCallBlock): ToolSummary {
 }
 
 export function liveToolActivity(tools: readonly ToolChatData[], assistant: AssistantChatData | undefined,
-  t: Translate): string | undefined {
-  const current = tools.findLast(({ root }) => !('kind' in root))?.root
+  t: Translate, includeFinished: boolean): string | undefined {
+  const current = tools.findLast(({ root }) => !('kind' in root) && root.name !== PROGRESS_TOOL)?.root
   if (!current && assistant?.status === 'running' && assistant.blocks.at(-1)?.kind === 'reasoning') {
     return t('thinkingRunning')
   }
-  const call = current ?? tools.at(-1)?.root
+  const call = current ?? (includeFinished ? tools.findLast(({ root }) => root.name !== PROGRESS_TOOL)?.root : undefined)
   if (!call) return
   const { action, detail } = toolSummary(call)
+  if ('kind' in call && call.name === 'read_image' && !call.isError && readImageAttachments(call).length === 0) return
   const stage = 'kind' in call ? call.isError ? 'activityFailed' : 'activityDone'
     : call.phase === 'preparing' ? 'activityPreparing' : 'activityRunning'
   const label = t(stage).replace('{action}', t(action))
@@ -86,29 +92,34 @@ function searchCount(call: ToolResultNode): number | undefined {
   if (Array.isArray(meta?.sources)) return meta.sources.length
 }
 
-function describeResults(calls: readonly ToolResultNode[], t: Translate): string {
-  const completed = calls.filter(call => !call.isError)
+function failedResult(call: ToolResultNode): boolean {
+  const meta = call.meta as { stopped?: unknown } | undefined
+  return call.isError || call.error?.code === 'interrupted' || meta?.stopped === true
+}
+
+function describeResults(calls: readonly ToolResultNode[], t: Translate): string | undefined {
+  const completed = calls.filter(call => !failedResult(call))
   const failed = calls.length - completed.length
-  const search = completed.findLast(call => searchCount(call) !== undefined)
-  const items = completed.map(toolSummary)
-  const reads = [...new Set(items.filter(item => item.action === 'activityReadFile')
-    .map(item => item.detail).filter((value): value is string => !!value))].slice(-2)
-  const edits = [...new Set(items.filter(item => item.action === 'activityEditFile')
-    .map(item => item.detail).filter((value): value is string => !!value))].slice(-2)
-  const command = items.findLast(item => item.action === 'activityRunCommand' && item.detail)?.detail
-  const fragments: string[] = []
-  if (search) {
-    const sources = searchCount(search)!
-    fragments.push(sources ? t('summarySources').replace('{count}', String(sources)) : t('summaryNoSources'))
+  const sources = completed.map(searchCount).filter((count): count is number => count !== undefined)
+  const images = completed.filter(call => call.name === 'read_image').flatMap(readImageAttachments).length
+  const actions = completed.map(call => toolSummary(call).action)
+  const counts: readonly [OutputKey, number][] = [
+    ['summaryEdits', actions.filter(action => action === 'activityEditFile').length],
+    ['summaryReads', actions.filter(action => action === 'activityReadFile').length],
+    ['summaryCommands', actions.filter(action => action === 'activityRunCommand').length],
+  ]
+  const work = images ? [t('summaryImages').replace('{images}', () => imageCountLabel(images, t))] : []
+  for (const [key, count] of counts) {
+    if (count) work.push(t(key).replace('{count}', String(count)))
   }
-  const names = (files: readonly string[]) => files.map(name => shortened(name, 44)).join(t('summaryNameSeparator'))
-  if (reads.length) fragments.push(t('summaryReads').replace('{names}', () => names(reads)))
-  if (edits.length) fragments.push(t('summaryEdits').replace('{names}', () => names(edits)))
-  if (command) fragments.push(t('summaryCommand').replace('{name}', () => shortened(command, 50)))
-  if (!fragments.length && completed.length) fragments.push(t('summaryActions').replace('{count}', String(completed.length)))
-  return failed
-    ? [...fragments.slice(0, 1), t('summaryFailures').replace('{count}', String(failed))].join(t('summarySeparator'))
-    : fragments.slice(0, 2).join(t('summarySeparator'))
+  const summary: string[] = []
+  if (work.length) summary.push(t('summaryStage').replace('{actions}', () => work.join(t('summaryActionSeparator'))))
+  if (sources.length) {
+    const total = sources.reduce((sum, count) => sum + count, 0)
+    summary.push(total ? t('summarySources').replace('{count}', String(total)) : t('summaryNoSources'))
+  }
+  if (failed) summary.push(t('summaryFailures').replace('{count}', String(failed)))
+  return summary.length ? summary.join(t('summarySeparator')) : undefined
 }
 
 type StageEvent = { time: number; summary: StageSummary } | { time: number; call: ToolResultNode; index: number }
@@ -123,39 +134,47 @@ export function stageSummaries(tools: readonly ToolChatData[], assistants: reado
     if (text) events.push({ time: assistant.time, summary: { id: `assistant:${assistant.step}`, text } })
   }
   for (const [index, { root }] of tools.entries()) {
-    if ('kind' in root && root.name !== 'ask_user_question') events.push({ time: root.time, call: root, index })
+    if (!('kind' in root) || root.name === 'ask_user_question') continue
+    if (root.name === PROGRESS_TOOL) {
+      const text = reportedProgress(root)
+      if (text) events.push({ time: root.time, summary: { id: `report:${root.callId}`, text } })
+    } else events.push({ time: root.time, call: root, index })
   }
   events.sort((left, right) => left.time - right.time)
 
   const summaries: StageSummary[] = []
   let batch: ToolResultNode[] = []
   let lastMilestone = -Infinity
+  let published = 0
   // Parallel calls can finish out of order. Keep milestones moving forward through the native rows.
   let anchor = -1
-  const flush = (time: number) => {
-    const last = batch.at(-1)!
+  const flush = () => {
     const text = describeResults(batch, t)
-    if (summaries.at(-1)?.text !== text) {
-      summaries.push({ id: `tool:${last.callId}`, text, afterCallId: tools[anchor]!.root.callId })
+    if (text) {
+      summaries.push({ id: `tool:${batch[0]!.callId}`, text, afterCallId: tools[anchor]!.root.callId })
+      lastMilestone = batch.at(-1)!.time
+      published++
     }
-    lastMilestone = time
     batch = []
   }
+  const hasRemainder = () => batch.length >= FIRST_BATCH_SIZE || batch.length >= 2 && batch.some(failedResult)
   for (const event of events) {
     if ('summary' in event) {
+      if (published >= FIXED_SUMMARIES_PER_STRETCH && hasRemainder()) flush()
       summaries.push(event.summary)
-      lastMilestone = event.time
       batch = []
+      published = 0
+      lastMilestone = event.time
       continue
     }
     batch.push(event.call)
     anchor = Math.max(anchor, event.index)
-    const meaningful = searchCount(event.call) !== undefined
-      || batch.length >= 2 && event.time - batch[0]!.time >= MILESTONE_GAP_MS
-    if (batch.length >= CALLS_PER_SUMMARY || meaningful && event.time - lastMilestone >= MILESTONE_GAP_MS) {
-      flush(event.time)
-    }
+    const batchSize = published === 0 ? FIRST_BATCH_SIZE : NEXT_BATCH_SIZE
+    const batchReady = batch.length >= batchSize
+      || batch.length >= FIRST_BATCH_SIZE && event.time - batch[0]!.time >= SUMMARY_GAP_MS
+    if (published < FIXED_SUMMARIES_PER_STRETCH && batchReady && event.time - lastMilestone >= SUMMARY_GAP_MS) flush()
   }
-  if (closed && batch.length >= 2) flush(batch.at(-1)!.time)
+  // A long uninterrupted run adds to one final note until the next public update.
+  if ((closed || published >= FIXED_SUMMARIES_PER_STRETCH) && hasRemainder()) flush()
   return summaries
 }

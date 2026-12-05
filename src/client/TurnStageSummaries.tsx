@@ -95,10 +95,13 @@ export function TurnStageSummaries({ turn, useChat, text, open, live, closingSte
     : NO_INLINE_SUMMARIES, [mode, open, summaries])
   const marker = useRef<HTMLDivElement>(null)
   const toolSeats = useToolSeats(marker, turn, nodes, inline)
-  const fallback = live && !latest ? liveToolActivity(tools, assistants.at(-1), text) : undefined
-  const note = useActivityNote(live ? latest?.text ?? fallback : undefined)
+  const activity = live ? liveToolActivity(tools, assistants.at(-1), text, !latest) : undefined
+  const note = useActivityNote(activity)
+  const status = note && note === activity
+    ? <div className="dsh-output-live-note" role={latest ? undefined : 'status'}><span key={note}>{note}</span></div> : null
   const paragraph = (summary: StageSummary, className = 'dsh-output-summary') => <p
     key={summary.id} className={className} data-output-text-size={textSize}
+    data-output-summary-source={summary.afterCallId === undefined ? 'assistant' : 'tool'}
     data-output-summary-new={live && summary === latest || undefined}>{summary.text}</p>
 
   if (mode === 'along' && open) {
@@ -113,14 +116,13 @@ export function TurnStageSummaries({ turn, useChat, text, open, live, closingSte
     </>
   }
 
-  if (!latest) {
-    return note ? <div className="dsh-output-live-note" role="status"><span key={note}>{note}</span></div> : null
-  }
+  if (!latest) return status
   const visible = mode === 'recap' ? summaries : [latest]
   return <>
     <div className="dsh-output-summary-panel" data-summary-view={mode} data-output-summary-live={live || undefined}>
       {visible.map(summary => paragraph(summary))}
     </div>
-    {live && <div className="dsh-output-sr-only" role="status">{note}</div>}
+    {status}
+    {live && <div className="dsh-output-sr-only" role="status">{latest.text}</div>}
   </>
 }

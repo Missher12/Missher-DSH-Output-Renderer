@@ -1,5 +1,6 @@
 /** Pure projection of one web_search Tool block into the source-card model. */
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type { ChatNodeViewProps, UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
 
 /** Tool stages the host publishes for one atomic call. */
 export type WebSearchPhase = 'preparing' | 'start' | 'result'
@@ -49,7 +50,7 @@ export interface WebSearchBlock {
   readonly call?: { readonly name?: string; readonly argsRaw?: string } | null
   readonly meta?: unknown
   readonly isError?: boolean
-  readonly error?: { readonly reason?: string }
+  readonly error?: { readonly reason?: string; readonly code?: string }
   readonly content?: readonly unknown[]
 }
 
@@ -59,6 +60,13 @@ export interface WebSearchOwner {
   readonly toolName: string
   readonly phase: WebSearchPhase
   readonly block: WebSearchBlock
+}
+
+export interface ToolViewOwner extends WebSearchOwner {
+  readonly openFile?: ChatNodeViewProps<'assistant-step'>['openFile']
+  readonly loadImage?: ChatNodeViewProps<'assistant-step'>['loadImage']
+  readonly inspect?: () => void
+  readonly useDisclosure: UseDisclosure
 }
 
 /**
@@ -71,7 +79,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'tool.call.toolview': {
       kind: 'keyed'
       scope: 'session'
-      owner: WebSearchOwner
+      owner: ToolViewOwner
+    }
+    'tool.call.images': {
+      kind: 'single'
+      scope: 'session'
+      owner: object
     }
   }
 }
