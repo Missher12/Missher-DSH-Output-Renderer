@@ -9,7 +9,7 @@ const common = { absWorkingDir: root, bundle: true, target: 'es2022', logLevel: 
 const host = await build({ ...common, tsconfig: 'tsconfig.host.json', entryPoints: ['src/index.ts'], outfile: 'lib/index.js', platform: 'node', format: 'esm', packages: 'external', metafile: true })
 const result = await build({ ...common, tsconfig: 'tsconfig.client.json', entryPoints: ['src/client/index.ts'], outfile: 'lib/client.js', platform: 'browser', format: 'cjs', jsx: 'automatic',
   external: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-store', '@deepseek-ai/dsh-client-ui-primitives'],
-  loader: { '.css': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, metafile: true,
+  loader: { '.css': 'text', '.png': 'dataurl' }, define: { 'process.env.NODE_ENV': '"production"' }, metafile: true,
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{var module={exports:{}};var exports=module.exports;` },
   footer: { js: 'return module.exports;}});' },
 })

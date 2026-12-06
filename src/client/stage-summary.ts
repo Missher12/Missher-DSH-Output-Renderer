@@ -1,180 +1,192 @@
-import type { AssistantChatData, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { OutputKey, Translate } from './locales.ts'
-import { imageCountLabel, readImageAttachments } from './read-image.ts'
+import type { AssistantChatData, ChatNode, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
+import type { OutputKey, Translate } from './locales.ts'
 
-export interface StageSummary {
-  id: string
-  text: string
-  /** Public assistant summaries already have their native reply seat. */
-  afterCallId?: string
-}
+type ContextData = ChatNode<'context'>['data']
+type RetryData = ChatNode<'model-retry'>['data']
 
-const FIRST_BATCH_SIZE = 3
-const NEXT_BATCH_SIZE = 6
-const SUMMARY_GAP_MS = 16_000
-const FIXED_SUMMARIES_PER_STRETCH = 3
-const PUBLIC_TEXT_LIMIT = 420
+export type ActivityFamily = 'read' | 'find' | 'command' | 'edit' | 'web' | 'browse' | 'other'
+export type TimelineEntry =
+  | { kind: 'note'; id: string; text: string; running?: boolean }
+  | { kind: 'response'; id: string; assistant: AssistantChatData }
+  | { kind: 'group'; id: string; calls: ToolCallBlock[] }
+  | { kind: 'image' | 'question' | 'error'; id: string; call: ToolCallBlock }
+  | { kind: 'retry'; id: string }
 
-function shortened(value: string, limit: number): string {
-  const line = value.trim().split(/\r?\n/u, 1)[0] ?? ''
-  const chars = Array.from(line.slice(0, 2 * (limit + 1)))
-  return chars.length > limit ? `${chars.slice(0, limit).join('')}…` : chars.join('')
-}
+export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: string; text: string }
+export type Timeline = { entries: TimelineEntry[]; system: SystemEntry[] }
 
-/** Short, public tool-step prose can move into a summary without losing rich reply content. */
 export function publicProgress(assistant: AssistantChatData | undefined): string | undefined {
-  if (assistant?.status !== 'settled' || !assistant.blocks.some(block => block.kind === 'tool-call')) return
-  const lines: string[] = []
-  for (const block of assistant.blocks) {
-    if (block.kind === 'text') {
-      if (block.text.trim()) lines.push(block.text.trim())
-    } else if (block.kind !== 'reasoning' && block.kind !== 'tool-call') return
-  }
-  const text = lines.join('\n\n')
-  // Markdown with links, code blocks, tables, or headings belongs in the full renderer.
-  if (!text || text.length > PUBLIC_TEXT_LIMIT || /(?:https?:\/\/|\]\(|^`{3}|^[>#|])/mu.test(text)) return
-  return text
+  const text = assistant?.blocks.flatMap(block => block.kind === 'text' && block.text.trim() ? [block.text.trim()] : [])
+    .join('\n\n')
+  return text || undefined
 }
 
-type ToolSummary = { action: OutputKey; detail?: string }
+export function toolPhase(call: ToolCallBlock) {
+  return 'kind' in call ? 'result' : call.phase
+}
 
-function toolSummary(call: ToolCallBlock): ToolSummary {
-  const argument = (key: string) => call.args?.textPrefix?.(key, 512)
-  const fileName = () => (argument('file_path') ?? argument('path'))?.split(/[\\/]/u).at(-1)
-  switch (call.name) {
-    case 'read':
-      return { action: 'activityReadFile', detail: fileName() }
-    case 'read_image':
-      return { action: 'activityViewImage', detail: fileName() }
+export function toolFailed(call: ToolCallBlock): call is ToolResultNode {
+  return 'kind' in call && (call.isError || call.error?.code === 'interrupted'
+    || (call.meta as { stopped?: unknown } | undefined)?.stopped === true)
+}
+
+export function toolArgs(call: ToolCallBlock): string | undefined {
+  return 'kind' in call ? call.call?.argsRaw : call.phase === 'start' ? call.argsRaw : undefined
+}
+
+export function activityFamily(name: string): ActivityFamily {
+  switch (name) {
+    case 'read': return 'read'
     case 'grep':
-    case 'glob':
-      return { action: 'activitySearchFiles', detail: argument('pattern') }
-    case 'web_search': {
-      const queries = call.args?.value?.('queries')
-      const query = Array.isArray(queries) ? queries.find((value): value is string =>
-        typeof value === 'string' && value.trim() !== '') : undefined
-      return { action: 'activitySearchWeb', detail: query ?? argument('query') }
-    }
-    case 'web_fetch':
-      return { action: 'activityReadWeb' }
+    case 'glob': return 'find'
     case 'bash':
-    case 'pwsh':
-      return { action: 'activityRunCommand', detail: argument('description') }
+    case 'pwsh': return 'command'
     case 'edit':
     case 'write':
-    case 'apply_patch':
-      return { action: 'activityEditFile', detail: fileName() }
-    default:
-      return { action: 'activityCallTool', detail: call.name }
+    case 'apply_patch': return 'edit'
+    case 'web_search': return 'web'
+    case 'web_fetch': return 'browse'
+    default: return 'other'
   }
 }
 
-export function liveToolActivity(tools: readonly ToolChatData[], assistant: AssistantChatData | undefined,
-  t: Translate, includeFinished: boolean): string | undefined {
-  const current = tools.findLast(({ root }) => !('kind' in root) && root.name !== PROGRESS_TOOL)?.root
-  if (!current && assistant?.status === 'running' && assistant.blocks.at(-1)?.kind === 'reasoning') {
-    return t('thinkingRunning')
+const familyActions: Record<ActivityFamily, OutputKey> = {
+  read: 'activityReadFile', find: 'activitySearchFiles', command: 'activityRunCommand',
+  edit: 'activityEditFile', web: 'activitySearchWeb', browse: 'activityReadWeb', other: 'activityCallTool',
+}
+
+function argument(call: ToolCallBlock, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = call.args?.textPrefix?.(key, 512)
+    if (value?.trim()) return value.trim()
   }
-  const call = current ?? (includeFinished ? tools.findLast(({ root }) => root.name !== PROGRESS_TOOL)?.root : undefined)
-  if (!call) return
-  const { action, detail } = toolSummary(call)
-  if ('kind' in call && call.name === 'read_image' && !call.isError && readImageAttachments(call).length === 0) return
-  const stage = 'kind' in call ? call.isError ? 'activityFailed' : 'activityDone'
-    : call.phase === 'preparing' ? 'activityPreparing' : 'activityRunning'
-  const label = t(stage).replace('{action}', t(action))
-  return shortened(detail?.trim() ? `${label} · ${detail.trim()}` : label, 88)
 }
 
-function searchCount(call: ToolResultNode): number | undefined {
-  if (call.name !== 'web_search' || call.isError) return
-  const meta = call.meta as { sources?: unknown } | undefined
-  if (Array.isArray(meta?.sources)) return meta.sources.length
+export function toolAction(call: ToolCallBlock): OutputKey {
+  if (call.name === 'read_image') return 'activityViewImage'
+  if (call.name === 'ask_user_question') return 'activityAskQuestion'
+  return familyActions[activityFamily(call.name)]
 }
 
-function failedResult(call: ToolResultNode): boolean {
-  const meta = call.meta as { stopped?: unknown } | undefined
-  return call.isError || call.error?.code === 'interrupted' || meta?.stopped === true
-}
-
-function describeResults(calls: readonly ToolResultNode[], t: Translate): string | undefined {
-  const completed = calls.filter(call => !failedResult(call))
-  const failed = calls.length - completed.length
-  const sources = completed.map(searchCount).filter((count): count is number => count !== undefined)
-  const images = completed.filter(call => call.name === 'read_image').flatMap(readImageAttachments).length
-  const actions = completed.map(call => toolSummary(call).action)
-  const counts: readonly [OutputKey, number][] = [
-    ['summaryEdits', actions.filter(action => action === 'activityEditFile').length],
-    ['summaryReads', actions.filter(action => action === 'activityReadFile').length],
-    ['summaryCommands', actions.filter(action => action === 'activityRunCommand').length],
-  ]
-  const work = images ? [t('summaryImages').replace('{images}', () => imageCountLabel(images, t))] : []
-  for (const [key, count] of counts) {
-    if (count) work.push(t(key).replace('{count}', String(count)))
+export function toolDetail(call: ToolCallBlock): string | undefined {
+  if (call.name === 'read_image') return argument(call, 'file_path', 'path')
+  switch (activityFamily(call.name)) {
+    case 'read':
+    case 'edit': return argument(call, 'file_path', 'path')
+    case 'find': return argument(call, 'pattern', 'path')
+    case 'command': return argument(call, 'description', 'command')
+    case 'web': {
+      const queries: unknown = call.args?.value?.('queries')
+      if (Array.isArray(queries)) return queries.filter((query): query is string => typeof query === 'string').join(' · ')
+      return argument(call, 'query')
+    }
+    case 'browse': return argument(call, 'url')
+    case 'other': return call.name || undefined
   }
-  const summary: string[] = []
-  if (work.length) summary.push(t('summaryStage').replace('{actions}', () => work.join(t('summaryActionSeparator'))))
-  if (sources.length) {
-    const total = sources.reduce((sum, count) => sum + count, 0)
-    summary.push(total ? t('summarySources').replace('{count}', String(total)) : t('summaryNoSources'))
-  }
-  if (failed) summary.push(t('summaryFailures').replace('{count}', String(failed)))
-  return summary.length ? summary.join(t('summarySeparator')) : undefined
 }
 
-type StageEvent = { time: number; summary: StageSummary } | { time: number; call: ToolResultNode; index: number }
+const groupLabels: Record<ActivityFamily, readonly [OutputKey, OutputKey]> = {
+  read: ['groupReadOne', 'groupRead'], find: ['groupFindOne', 'groupFind'], command: ['groupCommandOne', 'groupCommand'],
+  edit: ['groupEditOne', 'groupEdit'], web: ['webSearchDone', 'groupWeb'], browse: ['groupBrowseOne', 'groupBrowse'],
+  other: ['groupOtherOne', 'groupOther'],
+}
 
-/** Rebuild the same milestones from live or loaded history without writing conversation data. */
-export function stageSummaries(tools: readonly ToolChatData[], assistants: readonly AssistantChatData[],
-  closed: boolean, closingStep: number | null, t: Translate): StageSummary[] {
-  const events: StageEvent[] = []
+export function activityGroupLabel(calls: readonly ToolCallBlock[], t: Translate): string {
+  const counts = new Map<ActivityFamily, number>()
+  for (const call of calls) {
+    if (toolPhase(call) !== 'result') continue
+    const family = activityFamily(call.name)
+    counts.set(family, (counts.get(family) ?? 0) + 1)
+  }
+  if (!counts.size) return t('activityRunning').replace('{action}', t(toolAction(calls[0]!)))
+  return [...counts].map(([family, count]) => t(groupLabels[family][count === 1 ? 0 : 1])
+    .replace('{count}', String(count))).join(t('summaryActionSeparator'))
+}
+
+function textParts(content: readonly unknown[] | undefined): string {
+  return (content ?? []).flatMap(part => typeof part === 'object' && part !== null && 'type' in part
+    && part.type === 'text' && 'text' in part && typeof part.text === 'string' ? [part.text] : []).join('\n\n')
+}
+
+export function toolResultText(call: ToolCallBlock): string {
+  return 'kind' in call ? call.error?.reason || textParts(call.content) : ''
+}
+
+type TimelineEvent = { time: number; seq: number; entry: Exclude<TimelineEntry, { kind: 'group' }> | ToolCallBlock }
+
+function addTool(events: TimelineEvent[], call: ToolCallBlock) {
+  const result = 'kind' in call
+  const position = { time: result ? call.callTime ?? call.time : call.time, seq: result ? call.seq : 0 }
+  const id = `tool:${call.callId}`
+  if (call.name === PROGRESS_TOOL) {
+    const text = result ? reportedProgress(call) : undefined
+    if (text) events.push({ ...position, entry: { kind: 'note', id, text } })
+  } else if (call.name === 'read_image') {
+    events.push({ ...position, entry: { kind: 'image', id, call } })
+  } else if (call.name === 'ask_user_question') {
+    events.push({ ...position, entry: { kind: 'question', id, call } })
+  } else if (toolFailed(call)) {
+    events.push({ ...position, entry: { kind: 'error', id, call } })
+  } else {
+    events.push({ ...position, entry: call })
+  }
+  for (const child of call.subCalls ?? []) addTool(events, child)
+}
+
+/** Activity runs span hidden context and reasoning. Public prose and dedicated rows end the run. */
+export function projectTimeline(tools: readonly ToolChatData[], assistants: readonly AssistantChatData[],
+  contexts: readonly ContextData[], retries: readonly RetryData[], closingStep: number | null, live: boolean): Timeline {
+  const events: TimelineEvent[] = []
+  const system: { time: number; entry: SystemEntry }[] = []
+  for (const context of contexts) {
+    const producer = context.producer as { name?: string } | undefined
+    system.push({ time: context.time, entry: {
+      id: `context:${context.seq}`, label: 'context', name: producer?.name, text: textParts(context.content),
+    } })
+  }
   for (const assistant of assistants) {
+    const id = `step:${assistant.step}`
+    const reasoning = assistant.blocks.flatMap(block => block.kind === 'reasoning' && block.text.trim() ? [block.text] : [])
+    if (reasoning.length) system.push({ time: assistant.time, entry: { id, label: 'thinking', text: reasoning.join('\n\n') } })
     if (assistant.step === closingStep) continue
     const text = publicProgress(assistant)
-    if (text) events.push({ time: assistant.time, summary: { id: `assistant:${assistant.step}`, text } })
+    const rich = assistant.blocks.some(block => block.kind !== 'text' && block.kind !== 'reasoning' && block.kind !== 'tool-call')
+    const ongoingReply = live && assistant === assistants.at(-1) && !assistant.blocks.some(block => block.kind === 'tool-call')
+    const position = { time: assistant.time, seq: assistant.finalNode?.seq ?? -1 }
+    if (rich || ongoingReply && text) events.push({ ...position, entry: { kind: 'response', id, assistant } })
+    else if (text) events.push({ ...position, entry: { kind: 'note', id, text, running: assistant.status === 'running' } })
   }
-  for (const [index, { root }] of tools.entries()) {
-    if (!('kind' in root) || root.name === 'ask_user_question') continue
-    if (root.name === PROGRESS_TOOL) {
-      const text = reportedProgress(root)
-      if (text) events.push({ time: root.time, summary: { id: `report:${root.callId}`, text } })
-    } else events.push({ time: root.time, call: root, index })
+  for (const { root } of tools) addTool(events, root)
+  for (const { current } of retries) {
+    const { time, seq } = current
+    events.push({ time, seq, entry: { kind: 'retry', id: `retry:${seq}` } })
   }
-  events.sort((left, right) => left.time - right.time)
+  events.sort((a, b) => a.time - b.time || a.seq - b.seq)
+  const entries: TimelineEntry[] = []
+  for (const { entry } of events) {
+    if ('id' in entry) {
+      entries.push(entry)
+    } else {
+      const previous = entries.at(-1)
+      if (previous?.kind === 'group') previous.calls.push(entry)
+      else entries.push({ kind: 'group', id: `group:${entry.callId}`, calls: [entry] })
+    }
+  }
+  return { entries, system: system.sort((a, b) => a.time - b.time).map(({ entry }) => entry) }
+}
 
-  const summaries: StageSummary[] = []
-  let batch: ToolResultNode[] = []
-  let lastMilestone = -Infinity
-  let published = 0
-  // Parallel calls can finish out of order. Keep milestones moving forward through the native rows.
-  let anchor = -1
-  const flush = () => {
-    const text = describeResults(batch, t)
-    if (text) {
-      summaries.push({ id: `tool:${batch[0]!.callId}`, text, afterCallId: tools[anchor]!.root.callId })
-      lastMilestone = batch.at(-1)!.time
-      published++
-    }
-    batch = []
-  }
-  const hasRemainder = () => batch.length >= FIRST_BATCH_SIZE || batch.length >= 2 && batch.some(failedResult)
-  for (const event of events) {
-    if ('summary' in event) {
-      if (published >= FIXED_SUMMARIES_PER_STRETCH && hasRemainder()) flush()
-      summaries.push(event.summary)
-      batch = []
-      published = 0
-      lastMilestone = event.time
-      continue
-    }
-    batch.push(event.call)
-    anchor = Math.max(anchor, event.index)
-    const batchSize = published === 0 ? FIRST_BATCH_SIZE : NEXT_BATCH_SIZE
-    const batchReady = batch.length >= batchSize
-      || batch.length >= FIRST_BATCH_SIZE && event.time - batch[0]!.time >= SUMMARY_GAP_MS
-    if (published < FIXED_SUMMARIES_PER_STRETCH && batchReady && event.time - lastMilestone >= SUMMARY_GAP_MS) flush()
-  }
-  // A long uninterrupted run adds to one final note until the next public update.
-  if ((closed || published >= FIXED_SUMMARIES_PER_STRETCH) && hasRemainder()) flush()
-  return summaries
+export function liveToolActivity(tools: readonly ToolChatData[], assistant: AssistantChatData | undefined, t: Translate): string {
+  const current = tools.findLast(({ root }) => !('kind' in root) && root.name !== PROGRESS_TOOL)?.root
+  if (!current) return t(assistant?.blocks.at(-1)?.kind === 'text' ? 'activityWriting' : 'thinkingRunning')
+  const action = t(current.name === 'ask_user_question' ? 'waitingForAnswer' : current.phase === 'preparing'
+    ? 'activityPreparing' : 'activityRunning').replace('{action}', t(toolAction(current)))
+  const detail = current.name === 'ask_user_question' ? undefined : toolDetail(current)?.split(/\r?\n/u, 1)[0]
+  return detail ? `${action} · ${detail}` : action
+}
+
+export function turnAnswerStep(answerStep: number | null | undefined, last: AssistantChatData | undefined): number | null {
+  if (answerStep != null) return answerStep
+  return last?.blocks.some(block => block.kind === 'text' ? block.text.trim()
+    : block.kind !== 'tool-call' && block.kind !== 'reasoning') ? last.step : null
 }

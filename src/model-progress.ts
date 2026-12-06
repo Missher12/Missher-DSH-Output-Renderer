@@ -1,19 +1,26 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { PROGRESS_FIELD_LIMIT, PROGRESS_TOOL, progressReport, type ProgressReport } from './progress-report.ts'
+import { PROGRESS_MESSAGE_LIMIT, PROGRESS_TOOL, progressReport, type ProgressReport } from './progress-report.ts'
 
 const RESULTS_BETWEEN_REPORTS = 3
-const REPORTS_PER_TURN = 3
+const REPORT_INTERVAL_MS = 20_000
 const guidance = [
-  'For substantial work spanning several tool steps, share a few brief public progress updates.',
-  `At each progress checkpoint, if more work remains, use ${PROGRESS_TOOL} before starting the next stage. This tool publishes a note in the chat and is safe to use in read-only tasks.`,
-  'State a concrete finding or verified change based on the results you have, and what you will do next. Use the user’s language and brief complete sentences.',
-  'Send one report per milestone, preferably alongside the next work tool in the same assistant response. After a progress receipt or a skipped report, continue with the work tool you described.',
-  'A visible assistant text update can also explain a milestone. For short tasks or when finished, answer directly. Follow the user’s explicit preferences about interim updates.',
+  'For substantial work spanning several tool steps, share brief public progress updates while you work.',
+  `Start promptly: in the same response as your first work tool, use ${PROGRESS_TOOL} once to say what you will check first. You do not need a completed tool result for this opening note.`,
+  `When you have a meaningful finding and more work ahead, use ${PROGRESS_TOOL} again, typically after three or four tool results or around twenty seconds of work. Keep reporting at later milestones on long tasks.`,
+  'Call the progress tool with a single message field. Write one natural paragraph in the user’s language, with one or two sentences about what you confirmed and what you will do next. Skip internal tool names, call IDs, hashes, raw commands, and generic activity counts.',
+  'Send one report at a time, preferably alongside the next work tool in the same assistant response. A visible assistant text update can also explain a milestone. For short tasks or when finished, answer directly.',
 ].join('\n')
 
 interface Session { header: { origin?: string } }
 interface AgentContext { agent?: { session?: Session } }
-interface ProgressState { turn: number; results: number; updates: number; reports: Set<string> }
+interface ProgressState {
+  turn: number
+  published: boolean
+  lastReportAt: number
+  results: number
+  reportCalls: Set<string>
+  finishedCalls: Set<string>
+}
 type ReportResult = { receipt: string } & Partial<ProgressReport>
 interface SessionEvent {
   type: string
@@ -21,7 +28,7 @@ interface SessionEvent {
     turn?: number
     name?: string
     callId?: string
-    message?: { toolCallId?: string; content?: readonly { type: string; text?: string }[] }
+    message?: { toolCallId?: string; isError?: boolean; content?: readonly { type: string; text?: string }[] }
   }
 }
 
@@ -31,10 +38,9 @@ interface PromptHost {
 }
 
 const schema = {
-  type: 'object', required: ['finding', 'next'], additionalProperties: false,
+  type: 'object', required: ['message'], additionalProperties: false,
   properties: {
-    finding: { type: 'string', description: `One concrete finding or verified change in up to ${PROGRESS_FIELD_LIMIT} characters.` },
-    next: { type: 'string', description: `One sentence describing the next action in up to ${PROGRESS_FIELD_LIMIT} characters.` },
+    message: { type: 'string', description: `One natural paragraph (1–2 sentences, up to ${PROGRESS_MESSAGE_LIMIT} characters) stating your finding and next step. For the opening note, state your first check. Do not include internal tool names or hashes.` },
   },
 }
 const resultSchema = {
@@ -65,31 +71,36 @@ export function installModelProgress(ctx: Context, enabled: () => boolean): void
     const states = new WeakMap<Session, ProgressState>()
     const eligible = (session: Session | undefined): session is Session => !!session?.header
       && session.header.origin !== 'subagent' && enabled()
-    const ready = (state: ProgressState | undefined): state is ProgressState => state !== undefined
-      && state.results >= RESULTS_BETWEEN_REPORTS && state.updates < REPORTS_PER_TURN
+    const checkpoint = (state: ProgressState | undefined): state is ProgressState => state !== undefined
+      && (!state.published || state.results >= RESULTS_BETWEEN_REPORTS
+        || state.results > 0 && Date.now() - state.lastReportAt >= REPORT_INTERVAL_MS)
+    const markPublished = (state: ProgressState) => {
+      state.published = true
+      state.results = 0
+      state.lastReportAt = Date.now()
+    }
     const events = scope as EventScope
     events.on('session/event', (session, event) => {
       if (event.type === 'turn/end') {
         states.delete(session)
         return
       }
-      if (event.type !== 'tool/call' && event.type !== 'tool/result' && event.type !== 'assistant/message') return
-      const { turn, message } = event.data
+      if (event.type !== 'turn/start' && event.type !== 'tool/call'
+        && event.type !== 'tool/result' && event.type !== 'assistant/message') return
+      const { turn, message, callId, name } = event.data
       if (!eligible(session) || typeof turn !== 'number') return
       let state = states.get(session)
       if (state?.turn !== turn) {
-        state = { turn, results: 0, updates: 0, reports: new Set() }
+        state = { turn, published: false, lastReportAt: Date.now(), results: 0, reportCalls: new Set(), finishedCalls: new Set() }
         states.set(session, state)
       }
-      if (event.type === 'tool/call') {
-        if (event.data.name === PROGRESS_TOOL && event.data.callId) state.reports.add(event.data.callId)
-      } else if (event.type === 'tool/result') {
-        if (!message?.toolCallId || !state.reports.delete(message.toolCallId)) state.results++
-      } else if (message?.content?.some(block => block.type === 'tool-call')
-          && message.content.some(block => block.type === 'text' && block.text?.trim())) {
-        state.results = 0
-        state.updates++
+      if (event.type === 'tool/call' && name === PROGRESS_TOOL && callId) state.reportCalls.add(callId)
+      if (event.type === 'tool/result' && message?.toolCallId && !state.finishedCalls.has(message.toolCallId)) {
+        state.finishedCalls.add(message.toolCallId)
+        if (!state.reportCalls.delete(message.toolCallId) && !message.isError) state.results++
       }
+      if (event.type === 'assistant/message' && message?.content?.some(block => block.type === 'tool-call')
+          && message.content.some(block => block.type === 'text' && block.text?.trim())) markPublished(state)
     })
 
     scope.effect(() => prompt.section({
@@ -103,29 +114,28 @@ export function installModelProgress(ctx: Context, enabled: () => boolean): void
         text: ({ agent }) => {
           const session = agent?.session
           const state = eligible(session) ? states.get(session) : undefined
-          if (!ready(state)) return ''
-          const batch = Math.min(REPORTS_PER_TURN - state.updates, Math.floor(state.results / RESULTS_BETWEEN_REPORTS))
-          return `A progress checkpoint is available now. At least ${batch * RESULTS_BETWEEN_REPORTS} work tools have finished since the last report or the start. If you need another work tool, publish a short update with ${PROGRESS_TOOL} in your next response. Say what you confirmed in the tool results and what you will do next, then continue the work. If the task is complete, give the final answer.`
+          if (!checkpoint(state)) return ''
+          if (!state.published && !state.results) {
+            return `If this task needs several work steps, show the user a brief opening note with ${PROGRESS_TOOL} in your first tool-using response. Supply one message field about your first check and call the work tool in that same response.`
+          }
+          return `A progress checkpoint is available now. If more work remains, publish one natural paragraph with ${PROGRESS_TOOL}: say what you confirmed and what you will do next, then proceed with the next tool. If the task is complete, give the final answer.`
         },
       }))
     }
     scope.effect(() => tools.register({
       name: PROGRESS_TOOL,
-      description: 'Share a brief progress note with the user at a checkpoint. Describe a finding from completed work and what you will do next. This tool only posts a note to the conversation.',
+      description: 'Post a public progress note when starting substantial work or reaching a milestone. Say what you are about to check, or what you confirmed and will do next.',
       parameters: schema,
       async execute(args, execution) {
         const session = execution.agent?.session
         const state = eligible(session) ? states.get(session) : undefined
         execution.signal.throwIfAborted()
-        if (!ready(state)) return { receipt: 'Continue with the next work tool now. Wait for another checkpoint before calling this tool again.' }
+        if (!checkpoint(state)) return { receipt: 'Continue with the next work tool. Share the next update when there is a new finding.' }
         const report = progressReport(args)
-        if (!report) return { receipt: 'Progress was skipped because the finding or next action was empty or too long. Continue with the work now.' }
-        state.results = 0
-        state.updates++
-        state.reports.add(execution.callId)
-        return { ...report, receipt: state.updates < REPORTS_PER_TURN
-          ? 'Progress delivered. Continue with the work tool you named.'
-          : 'Progress delivered. Continue the work and then answer. No more reports are needed in this turn.' }
+        if (!report) return { receipt: 'Provide one brief paragraph in the message field. Continue with the work.' }
+        markPublished(state)
+        state.reportCalls.add(execution.callId)
+        return { ...report, receipt: 'Progress delivered. Continue with the work you described.' }
       },
       output: {
         schema: resultSchema,

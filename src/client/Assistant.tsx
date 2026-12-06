@@ -11,7 +11,7 @@ import type { Translate } from './locales.ts'
 import { StreamMarkdown } from './stream.tsx'
 import { StepLabel } from './StepLabel.tsx'
 import { ThinkingDisclosure, useThinkingOpen, type ThinkingStatus } from './Thinking.tsx'
-import { publicProgress } from './stage-summary.ts'
+import { turnAnswerStep } from './stage-summary.ts'
 
 export type FileMenuTrigger = (path: string) => HTMLAttributes<HTMLElement>
 type FileMentions = (owner: Parameters<ChatNodeViewProps<'assistant-step'>['fileMentions']>[0],
@@ -25,6 +25,7 @@ export interface OutputInjected {
   /** Newer Chat owners expose this through the deliverables service, rather than common props. */
   fileMentions?: FileMentions
   resolveFilePath?: (path: string) => string
+  revealQuestion?: (callId: string) => boolean
 }
 type ChatProps = ChatNodeViewProps<'assistant-step'> & InjectFace<OutputInjected>
 /** Image group currency the running Chat owner hands down; identical in both supported hosts. */
@@ -48,6 +49,7 @@ type Props = Omit<ChatProps, 'fileMentions'> & {
   fileMentions?: FileMentions
   renderFactorySlot?: unknown
   sessionId?: string
+  inTimeline?: boolean
   /** Optional public hook added after the pinned development SDK. */
   useContextMenu?: () => { getTriggerProps: (target: () => {
     kind: 'file'; value: { sessionId: string; path: string }
@@ -55,8 +57,8 @@ type Props = Omit<ChatProps, 'fileMentions'> & {
 }
 
 export const Assistant = memo(function Assistant({ node, groupPart, sessionId, useTurnData, openFile, renderMessageImages,
-  renderFactorySlot, loadImage, fileMentions, resolveFilePath, useContextMenu, useOutputPreferences, outputText, t }: Props) {
-  const { motion, layout, density, textSize, summaryMode } = useOutputPreferences(state => state.value)
+  renderFactorySlot, loadImage, fileMentions, resolveFilePath, useContextMenu, useOutputPreferences, outputText, t, inTimeline }: Props) {
+  const { motion, layout, density, textSize } = useOutputPreferences(state => state.value)
   const getTriggerProps = useContextMenu?.().getTriggerProps
   const getFileTriggerProps = useMemo<FileMenuTrigger | undefined>(() =>
     getTriggerProps && resolveFilePath && sessionId ? path => getTriggerProps(() => ({
@@ -81,14 +83,7 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   const tail = useTurnData('turn-tail')
   const turnProcess = useTurnData('turn-process')
   const finalStep = turn?.steps.at(-1)?.data.get('assistant-step')
-  // DSH 0.2.2-rc.3 publishes answerStep=null when the final Assistant step contains a tool-call
-  // block. The closed Turn's last Assistant step is still the host-owned final answer boundary.
-  const finalAnswer = turnProcess?.answerStep === data.step
-    || (turnProcess !== undefined && turnProcess.answerStep === null
-      && turn?.status === 'closed' && data.finalNode !== undefined && finalStep?.step === data.step)
-  const closingStep = turn?.status === 'closed' && finalStep?.step === data.step
-  const summaryInHeader = concise && summaryMode !== 'along' && turnProcess !== undefined
-    && !finalAnswer && !closingStep && publicProgress(data) !== undefined
+  const finalAnswer = turn?.status === 'closed' && turnAnswerStep(turnProcess?.answerStep, finalStep) === data.step
   const owner = useMemo<TurnTailOwnerProps | undefined>(() => {
     if (turn?.status !== 'closed' || !data.finalNode || tail?.closing?.finalNode.seq !== data.finalNode.seq) return undefined
     return { turn, seq: data.finalNode.seq, openFile }
@@ -140,7 +135,7 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
       reasoning.push(<StreamMarkdown key={index} text={block.text} running={index === streamingIndex}
         motion={motion} labels={labels} compact />)
     } else if (block.kind === 'text') {
-      if (!block.text.trim() || summaryInHeader) continue
+      if (!block.text.trim()) continue
       response.push(<StreamMarkdown key={index} text={block.text} running={index === streamingIndex} motion={motion} labels={labels}
         mentions={mentions} pathImages={pathImages} />)
     } else if (block.kind === 'image') {
@@ -160,13 +155,10 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   const hasResponse = data.blocks.some(block => block.kind === 'text' ? block.text.trim()
     : block.kind !== 'reasoning' && block.kind !== 'tool-call')
   // Tag the final answer so the Turn seat can fold the earlier replies independently.
-  const conclusion = concise && data.status === 'settled' && hasResponse && finalAnswer
+  const conclusion = concise && data.status === 'settled' && response.length > 0 && finalAnswer
   // Keep an ongoing reply visible until it becomes a tool-bearing step. Preserve the last
   // partial reply after a stop, when the Turn can no longer acquire a settled answer.
-  const visibleAnswer = concise && response.length > 0 && (
-    running && !data.blocks.some(block => block.kind === 'tool-call')
-    || data.status === 'interrupted' && turn?.status === 'closed' && finalStep?.step === data.step
-  )
+  const visibleAnswer = concise && data.status === 'interrupted' && finalAnswer && response.length > 0
   // Exactly one interruption notice. The fold row owns it only when the reasoning itself was the
   // last real block of an interrupted step — the same phase test as `reasoningActive`, not "no answer
   // text yet": a step that stopped after a tool call or an empty text block has already closed its
@@ -175,7 +167,7 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   const reasoningSeatOwnsStop = hasReasoning && !hasResponse
   const seatOwnsStop = !rowOwnsStop && (groupPart === undefined ? true
     : groupPart === 'reasoning' ? reasoningSeatOwnsStop : !reasoningSeatOwnsStop)
-  const interrupted = data.status === 'interrupted'
+  const interrupted = !inTimeline && data.status === 'interrupted'
     && (concise ? seatOwnsStop : groupPart !== 'reasoning' || !hasResponse)
   if (!reasoning.length && !response.length && !interrupted) return null
   const checklistStep = layout === 'checklist' && (reasoning.length > 0

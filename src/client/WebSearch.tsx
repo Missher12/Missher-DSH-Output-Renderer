@@ -1,14 +1,14 @@
 /** Render the built-in web_search call as a default-collapsed source capsule; other tools stay native. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SearchSources } from '../preferences.ts'
 import type { OutputInjected } from './Assistant.tsx'
-import { NS } from './locales.ts'
+import type { Translate } from './locales.ts'
 import { readWebSearch, type WebSearchModel, type WebSearchOwner, type WebSearchSource } from './websearch.ts'
 
 /** Props the keyed Tool slot supplies once this entry declares the Bundle locale. */
-type ToolProps = WebSearchOwner & PropsLocale<typeof NS>
+type ToolProps = WebSearchOwner & { t: Translate }
 /** Cards shown before the "more sources" control. */
 const CARD_LIMIT = 3
 /** Fallback result text is already capped by the model; this is only a render guard. */
@@ -132,7 +132,7 @@ function statusLabel(model: WebSearchModel, t: ToolProps['t']): string {
   if (!model.valid) return t('webSearchFallback')
   if (model.sources.length === 0) return t('webSearchEmpty')
   if (model.sources.length === 1) return t('webSearchSearchedOne')
-  return t('webSearchSearched', { count: model.sources.length })
+  return t('webSearchSearched').replace('{count}', String(model.sources.length))
 }
 
 function Card({ source, index, t }: { source: WebSearchSource; index: number; t: ToolProps['t'] }) {
@@ -168,7 +168,7 @@ function MoreSources({ sources, remaining, buttonRef, onClick, t }: {
     <span className="dsh-output-websearch-more-favs" aria-hidden="true">
       {sources.map((source, index) => <Favicon key={`${source.url}:${index}`} source={source} small />)}
     </span>
-    <strong>{remaining === 1 ? t('webSearchMoreOne') : t('webSearchMore', { count: remaining })}</strong>
+    <strong>{remaining === 1 ? t('webSearchMoreOne') : t('webSearchMore').replace('{count}', String(remaining))}</strong>
     <span>{t('webSearchShowAll')}</span>
   </button>
 }

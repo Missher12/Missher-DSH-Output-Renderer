@@ -133,7 +133,12 @@ export function apply(ctx: Context): void {
         faceOf(key: 'workingDirectory'): { getSnapshot(): string | undefined }
       } } } | undefined
     } | undefined : undefined
+    const questions = typeof ctx.get === 'function' ? ctx.get('userQuestionPanels') as {
+      reveal(id: string, callId: string): boolean
+    } | undefined : undefined
     return { hooks: { outputPreferences: controller.store }, outputText,
+      ...(sessionId !== undefined && typeof questions?.reveal === 'function'
+        ? { revealQuestion: callId => questions.reveal(sessionId, callId) } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       // Newer Chat owners keep this face on the native Assistant registration. A shadow
       // owns its own registration, so bind the public service to this session too.

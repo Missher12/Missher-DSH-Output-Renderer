@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { apply, Config } from '../src/index.ts'
 import { PROGRESS_TOOL } from '../src/progress-report.ts'
 
@@ -51,45 +51,69 @@ test('concise chat asks the main agent for public progress in its existing tool 
   expect(sections.size).toBe(0)
 })
 
-test('the progress tool stays available but only publishes at checkpoints with a per-turn cap', async () => {
+test('an opening report is accepted and a long turn can publish more than three milestones', async () => {
   const { context, tools, reminders, emit } = host()
   apply(context, Config({ layout: 'cards' }))
   const entry = tools.get(PROGRESS_TOOL)!
   const session = { header: {} }
   const agent = { session }
   const reminder = reminders.get('missher-output-renderer-stage-progress')!
-  const toolResult = (turn: number, callId: string) => emit(session, { type: 'tool/result', data: { turn, message: { toolCallId: callId } } })
-  const report = { finding: '窄屏下按钮仍然可点。', next: '我会继续验证键盘焦点。' }
-  const addResults = (turn: number) => { for (let n = 0; n < 3; n++) toolResult(turn, `work:${n}`) }
-  const submit = (callId: string) => entry.tool.execute(report, { agent, callId, signal: new AbortController().signal })
+  const report = { message: '窄屏下按钮仍然可点。我会继续验证键盘焦点。' }
+  const result = (id: string, isError = false) => emit(session, {
+    type: 'tool/result', data: { turn: 1, message: { toolCallId: id, isError } },
+  })
+  const submit = (callId: string, args: unknown = report) =>
+    entry.tool.execute(args, { agent, callId, signal: new AbortController().signal })
   expect(entry.when({ agent })).toBe(true)
   expect(entry.when({ agent: { session: { header: { origin: 'subagent' } } } })).toBe(false)
-  expect(reminder({ agent })).toBe('')
-  expect(await submit('early')).toEqual({ receipt: expect.stringContaining('Wait for another checkpoint') })
-  for (let note = 0; note < 3; note++) {
-    addResults(1)
-    expect(entry.when({ agent })).toBe(true)
+  expect(await submit('outside-turn')).not.toHaveProperty('message')
+  emit(session, { type: 'turn/start', data: { turn: 1 } })
+  expect(await submit('malformed', { message: '   ' })).not.toHaveProperty('message')
+  expect(reminder({ agent })).toContain('first tool-using response')
+  expect(await submit('opening', { finding: '我先核对首条记录。', next: '然后逐项查看截图。' })).toEqual({
+    message: '我先核对首条记录。然后逐项查看截图。', receipt: expect.stringContaining('Progress delivered'),
+  })
+  result('opening')
+  expect(await submit('duplicate')).not.toHaveProperty('message')
+  for (let i = 0; i < 5; i++) {
+    for (let work = 0; work < 3; work++) result(`work:${i}:${work}`)
     expect(reminder({ agent })).toContain('A progress checkpoint is available now.')
-    expect(await submit(`report:${note}`)).toEqual({ ...report, receipt: expect.stringContaining('Progress delivered') })
-    toolResult(1, `report:${note}`)
-    expect(entry.when({ agent })).toBe(true)
+    expect(await submit(`report:${i}`)).toHaveProperty('message', report.message)
+    result(`report:${i}`)
     expect(reminder({ agent })).toBe('')
   }
-  addResults(1)
-  expect(await submit('extra')).toEqual({ receipt: expect.stringContaining('Wait for another checkpoint') })
   emit(session, { type: 'turn/end', data: { turn: 1 } })
-  addResults(2)
-  expect(reminder({ agent })).toContain('A progress checkpoint is available now.')
+  expect(await submit('after-turn')).not.toHaveProperty('message')
 })
 
-test('an early rejected report does not count as a work result', () => {
-  const { context, reminders, emit } = host()
-  apply(context, Config({ layout: 'cards' }))
-  const session = { header: {} }
-  for (const callId of ['read:1', 'read:2']) emit(session, { type: 'tool/result', data: { turn: 1, message: { toolCallId: callId } } })
-  emit(session, { type: 'tool/call', data: { turn: 1, name: PROGRESS_TOOL, callId: 'early' } })
-  emit(session, { type: 'tool/result', data: { turn: 1, message: { toolCallId: 'early' } } })
-  expect(reminders.get('missher-output-renderer-stage-progress')!({ agent: { session } })).toBe('')
+test('a slow checkpoint can report after one result and duplicates or reports do not advance the count', async () => {
+  vi.useFakeTimers()
+  try {
+    const { context, tools, reminders, emit } = host()
+    apply(context, Config({ layout: 'cards' }))
+    const session = { header: {} }
+    const agent = { session }
+    const reminder = reminders.get('missher-output-renderer-stage-progress')!
+    const submit = (callId: string) => tools.get(PROGRESS_TOOL)!.tool.execute({ message: '我先核对资料。' },
+      { agent, callId, signal: new AbortController().signal })
+    emit(session, { type: 'turn/start', data: { turn: 1 } })
+    expect(await submit('opening')).toHaveProperty('message')
+    const result = (id: string, isError = false) => emit(session, {
+      type: 'tool/result', data: { turn: 1, message: { toolCallId: id, isError } },
+    })
+    emit(session, { type: 'tool/call', data: { turn: 1, name: PROGRESS_TOOL, callId: 'skipped' } })
+    result('opening')
+    result('skipped')
+    result('work')
+    result('work')
+    result('failed', true)
+    expect(reminder({ agent })).toBe('')
+    vi.advanceTimersByTime(20_000)
+    expect(reminder({ agent })).toContain('A progress checkpoint')
+    expect(await submit('next')).toHaveProperty('message')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('the prompt follows the live reply layout', () => {

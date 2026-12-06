@@ -5,18 +5,20 @@ import { act } from 'react'
 import type { ComponentProps, ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { AssistantChatData, ChatSnapshot, ToolChatData } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { AssistantChatData, ChatNode, ChatSnapshot, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Assistant } from '../src/client/Assistant.tsx'
 import { TurnProcess } from '../src/client/TurnProcess.tsx'
-import { DEFAULTS, type Layout, type SummaryMode } from '../src/preferences.ts'
+import { LiveTurnProgress } from '../src/client/LiveTurnProgress.tsx'
+import { useActivityNote } from '../src/client/TurnStageSummaries.tsx'
+import { DEFAULTS, type Layout } from '../src/preferences.ts'
 import { zh } from '../src/client/locales.ts'
 
 const styles = readFileSync(resolve('src/client/styles.css'), 'utf8')
 
 vi.mock('../src/client/stream.tsx', () => ({ StreamMarkdown: ({ text }: { text: string }) => <p>{text}</p> }))
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ JsonBlock: ({ label }: { label: string }) => <pre>{label}</pre> }))
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({ JsonBlock: ({ label }: { label: string }) => <pre>{label}</pre>, MarkdownText: ({ text }: { text: string }) => <p>{text}</p> }))
 
 type Props = ComponentProps<typeof Assistant>
 type Data = Props['node']['data']
@@ -82,6 +84,8 @@ afterEach(async () => {
   if (root) await act(async () => { root?.unmount() })
   root = undefined
   mount.remove()
+  document.querySelector('style[data-timeline-test]')?.remove()
+  document.documentElement.removeAttribute('data-dsh-output-renderer')
   vi.unstubAllGlobals()
 })
 
@@ -247,7 +251,7 @@ function process(step: number, overrides: Record<string, unknown> = {}) {
 }
 
 test('a settled final answer keeps its reasoning available to the Turn disclosure', async () => {
-  await render(<Assistant {...props({ turnProcess: process(2), blocks: [
+  await render(<Assistant {...props({ closedFinalStep: true, turnProcess: process(2), blocks: [
     { kind: 'reasoning', text: '折叠的完整思考。' }, { kind: 'tool-call' }, { kind: 'text', text: '最终结论。' }] })} />)
   const root = mount.querySelector<HTMLElement>('.dsh-output-assistant')!
   expect(root.getAttribute('data-output-conclusion')).toBe('true')
@@ -297,7 +301,7 @@ test('a closed final step with tool calls still enters conclusion when answerSte
 })
 
 test('a final answer with prior Turn tools but no local reasoning still keeps only the answer', async () => {
-  await render(<Assistant {...props({ turnProcess: process(2), blocks: [{ kind: 'text', text: '只含结论。' }] })} />)
+  await render(<Assistant {...props({ closedFinalStep: true, turnProcess: process(2), blocks: [{ kind: 'text', text: '只含结论。' }] })} />)
   const root = mount.querySelector<HTMLElement>('.dsh-output-assistant')!
   expect(root.getAttribute('data-output-conclusion')).toBe('true')
   expect(mount.querySelector('[data-output-process-toggle]')).toBeNull()
@@ -306,7 +310,7 @@ test('a final answer with prior Turn tools but no local reasoning still keeps on
 })
 
 test('a pure final answer also has no process control', async () => {
-  await render(<Assistant {...props({ turnProcess: process(2, { toolCallCount: 0, messageCount: 0, inlineReasoning: false }),
+  await render(<Assistant {...props({ closedFinalStep: true, turnProcess: process(2, { toolCallCount: 0, messageCount: 0, inlineReasoning: false }),
     blocks: [{ kind: 'text', text: '纯结论。' }] })} />)
   const root = mount.querySelector<HTMLElement>('.dsh-output-assistant')!
   expect(root.getAttribute('data-output-conclusion')).toBe('true')
@@ -321,197 +325,107 @@ test('non-concise layouts never enter conclusion mode even with a final answer p
   expect(html).toContain('完整思考。')
 })
 
-test('the elapsed control folds search and other process groups in its own Turn and chat flow', async () => {
+test('one timeline sits above the live indicator and reopens with the same entries and a separate system disclosure', async () => {
   const stylesheet = document.createElement('style')
   stylesheet.textContent = styles
+  stylesheet.dataset.timelineTest = ''
   document.head.append(stylesheet)
-  document.documentElement.setAttribute('data-dsh-output-renderer', 'cards')
-  const finalProps = props({ turnProcess: process(2), blocks: [{ kind: 'text', text: '最终结论。' }] })
-  const emptySource = createSnapshotStore<readonly never[]>([])
-  const chat = { nodes: { turnDataSource: () => emptySource } } as unknown as ChatSnapshot
-  const caption = (layout: Layout) => <TurnProcess {...{
-    ...finalProps,
-    node: { ...finalProps.node, kind: 'turn-process', data: process(2), location: { kind: 'turn', turn: {
-      ...finalProps.node.location.turn, status: 'closed', start: { time: 1000 }, end: { time: 3300, data: { reason: { kind: 'stop' } } },
-    } } },
-    useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
-    t: () => '秒',
-    useOutputPreferences: selector => selector({ value: { ...DEFAULTS, layout }, status: 'ready', ready: true, writable: true, saving: false, error: false }),
-  } as ComponentProps<typeof TurnProcess>} />
-  const view = (layout: Layout) => <>
+  document.documentElement.dataset.dshOutputRenderer = 'cards'
+  const base = props({ blocks: [] })
+  const read: ToolChatData = { root: { kind: 'tool-result', time: 300, seq: 3, callTime: 290,
+    callId: 'read-1', name: 'read', call: null, isError: false, content: [], subCalls: [],
+  } as ToolResultNode }
+  const search: ToolChatData = { root: { kind: 'tool-result', time: 340, seq: 4, callTime: 330, callId: 'search-1',
+    name: 'web_search', call: { name: 'web_search', argsRaw: '{"query":"输出"}' }, isError: false, content: [], subCalls: [],
+    meta: { sources: [{ url: 'https://example.com/report', title: '核对报告' }], truncated: false },
+  } as ToolResultNode }
+  const tools = createSnapshotStore([read, search])
+  const assistants = createSnapshotStore<AssistantChatData[]>([{ status: 'settled', turn: 1, step: 1, time: 100, blocks: [
+    { kind: 'reasoning', text: '私有思考' }, { kind: 'text', text: '我先核对配置。' },
+    { kind: 'tool-call', name: 'read', callId: 'read-1', argsRaw: '{}' },
+  ] }])
+  const contexts = createSnapshotStore<ChatNode<'context'>['data'][]>([{ kind: 'context', seq: 2, time: 120,
+    producer: { name: 'runtime-context' }, content: [{ type: 'text', text: '运行上下文详情' }],
+  } as ChatNode<'context'>['data']])
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { turnDataSource: (_turn: number, kind: string) =>
+    kind === 'tool-call' ? tools : kind === 'context' ? contexts : kind === 'assistant-step' ? assistants : empty,
+  } } as unknown as ChatSnapshot
+  const source = (closed: boolean) => ({
+    ...base, node: { ...base.node, kind: 'turn-process', data: process(2), location: { kind: 'turn', turn: {
+      ...base.node.location.turn, status: closed ? 'closed' : 'open', start: { time: Date.now() - 2300 },
+      end: closed ? { time: Date.now(), data: { reason: { kind: 'completed' } } } : undefined,
+    } } }, useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat), t: () => '秒',
+  } as ComponentProps<typeof TurnProcess>)
+  const view = (closed: boolean) => <>
     <div data-slot="conversation.chat.flow">
-      <div id="user-input" data-chat-turn="1" data-chat-flow-kind="user">用户补充</div>
-      <div data-chat-turn="1" data-chat-flow-kind="turn-process"><div data-slot="conversation.chat.node">{caption(layout)}</div></div>
-      <div id="early-group" data-chat-turn="1" data-chat-group-key="early" data-step-process="true">
-        <div>过程分组一</div><div data-step-process-body="true">
-          <div data-chat-turn="1" data-chat-flow-kind="assistant-step"><Assistant {...props({
-            layout, step: 1, turnProcess: process(2), blocks: [{ kind: 'text', text: '中间回复。' }],
-          })} /></div>
-          <div data-chat-turn="1" data-chat-flow-kind="tool-call">早期工具</div>
-        </div>
-      </div>
-      <div id="tool-only-group" data-chat-turn="1" data-chat-group-key="tools" data-step-process="true">
-        <div>过程分组二</div><div data-step-process-body="true">
-          <div data-chat-turn="1" data-chat-flow-kind="tool-call">独立工具</div>
-        </div>
-      </div>
-      <div id="search-group" data-chat-turn="1" data-chat-group-key="search" data-step-process="true">
-        <div>搜索分组</div><div data-step-process-body="true">
-          <div id="visible-search" data-chat-turn="1" data-chat-flow-kind="tool-call"><div className="dsh-output-websearch">搜索来源</div></div>
-        </div>
-      </div>
-      <div data-chat-turn="1" data-chat-group-key="answer">
-        <div>最终分组</div><div data-step-process-body="true">
-          <div id="answer" data-chat-turn="1" data-chat-flow-kind="assistant-step"><Assistant {...finalProps} useOutputPreferences={selector =>
-            selector({ value: { ...DEFAULTS, layout }, status: 'ready', ready: true, writable: true, saving: false, error: false })} /></div>
-        </div>
-      </div>
-      <div id="other-turn" data-chat-turn="2" data-chat-flow-kind="tool-call">运行中的另一轮</div>
-    </div>
-    <div data-slot="conversation.chat.flow">
-      <div id="other-session" data-chat-turn="1" data-chat-flow-kind="tool-call">另一个会话</div>
+      <div data-chat-turn="1" data-chat-flow-kind="turn-process"><TurnProcess {...source(closed)} /></div>
+      {closed ? <Assistant {...props({ closedFinalStep: true, turnProcess: process(2), blocks: [{ kind: 'text', text: '最终答复。' }] })} />
+        : <div data-chat-running>宿主原生运行状态</div>}
     </div>
   </>
-  const display = (id: string) => getComputedStyle(mount.querySelector(`#${id}`)!).display
-  try {
-    await render(view('cards'))
-    const toggle = mount.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
-    expect(toggle.textContent).toBe('用时 2秒')
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    for (const id of ['early-group', 'tool-only-group', 'search-group']) expect(display(id), id).toBe('none')
-    for (const id of ['user-input', 'answer', 'other-turn', 'other-session']) {
-      expect(display(id), id).not.toBe('none')
-    }
-    await act(() => toggle.click())
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    for (const id of ['early-group', 'tool-only-group', 'search-group', 'visible-search']) {
-      expect(display(id), id).not.toBe('none')
-    }
-    await act(() => toggle.click())
-    expect(display('search-group')).toBe('none')
-    document.documentElement.setAttribute('data-dsh-output-renderer', 'reader')
-    await render(view('reader'))
-    expect(display('early-group')).not.toBe('none')
-    expect(display('tool-only-group')).not.toBe('none')
-  } finally {
-    stylesheet.remove()
-    document.documentElement.removeAttribute('data-dsh-output-renderer')
-  }
+  await render(view(false))
+  const timeline = mount.querySelector('[data-output-timeline]')!
+  const answer = timeline.querySelector('[data-output-stage-note]')!
+  const group = timeline.querySelector('.dsh-output-activity-group button')!
+  const live = timeline.querySelector('[data-output-live]')!
+  expect(answer.textContent).toBe('我先核对配置。')
+  expect(group.textContent).toBe('已读取 1 个文件，已搜索网页')
+  expect(live).toBe(timeline.lastElementChild)
+  expect(getComputedStyle(timeline.parentElement!).display).toBe('block')
+  expect(getComputedStyle(mount.querySelector('[data-chat-running]')!).display).toBe('none')
+  expect(timeline.textContent).not.toContain('运行上下文详情')
+  expect(timeline.textContent).not.toContain('私有思考')
+  const entries = [...timeline.querySelectorAll('[data-output-entry]')]
+  await render(view(true))
+  const elapsed = timeline.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
+  expect(elapsed.textContent).toBe('用时 2秒')
+  expect(elapsed.getAttribute('aria-expanded')).toBe('false')
+  expect(timeline.querySelector('[data-output-live]')).toBeNull()
+  const body = document.getElementById(elapsed.getAttribute('aria-controls')!)!
+  expect(body.hasAttribute('inert')).toBe(true)
+  expect(mount.querySelector('.dsh-output-assistant[data-output-conclusion]')?.textContent).toContain('最终答复。')
+  await act(() => elapsed.click())
+  expect(body.hasAttribute('inert')).toBe(false)
+  expect([...timeline.querySelectorAll('[data-output-entry]')]).toEqual(entries)
+  expect(timeline.querySelector('a[href="https://example.com/report"]')).toBeNull()
+  await act(() => (group as HTMLButtonElement).click())
+  const searchButton = timeline.querySelector<HTMLButtonElement>('.dsh-output-websearch-pill')!
+  expect(searchButton).not.toBeNull()
+  await act(() => searchButton.click())
+  expect(timeline.querySelector('a[href="https://example.com/report"]')?.textContent).toContain('核对报告')
+  const drawer = timeline.querySelector<HTMLButtonElement>('.dsh-output-system-drawer > button')!
+  expect(drawer.textContent).toBe('查看已折叠的 2 条系统上下文与原始思考')
+  expect(drawer.getAttribute('aria-expanded')).toBe('false')
+  expect(body.textContent).not.toContain('运行上下文详情')
+  await act(() => drawer.click())
+  expect(timeline.textContent).toContain('runtime-context')
+  expect(timeline.querySelector('.dsh-output-system-drawer details[open]')).toBeNull()
+  expect(styles).not.toMatch(/(?:reading-)?order:\s*[12];|padding-inline-start:\s*20px/u)
 })
 
-test('the native running row stays above expanded work and keeps live replies and questions available', async () => {
-  const stylesheet = document.createElement('style')
-  stylesheet.textContent = styles
-  document.head.append(stylesheet)
-  document.documentElement.setAttribute('data-dsh-output-renderer', 'cards')
-  const display = (id: string) => getComputedStyle(mount.querySelector(`#${id}`)!).display
-  const order = (id: string) => Number(getComputedStyle(mount.querySelector(`#${id}`)!).order)
-  const runningTool = (name: string, fields: Record<string, string>): ToolChatData => ({
-    root: {
-      phase: 'start', callId: name, name, turn: 1, step: 2, time: 100, subCalls: [],
-      argsRaw: JSON.stringify(fields),
-      args: { textPrefix: (key: string, limit: number) => fields[key]?.slice(0, limit) },
-    } as ToolChatData['root'],
-  })
-  const reads = runningTool('read', { file_path: '/workspace/src/Assistant.tsx' })
-  const tools = createSnapshotStore<readonly ToolChatData[]>([reads])
-  const assistants = createSnapshotStore<readonly AssistantChatData[]>([])
-  const chat = { nodes: { turnDataSource: (_turn: number, kind: string) =>
-    kind === 'tool-call' ? tools : assistants } } as unknown as ChatSnapshot
-  const view = (stopped: boolean, mode: SummaryMode = 'along') => {
-    const answer = props({ status: stopped ? 'interrupted' : 'running', closedFinalStep: stopped,
-      turnProcess: process(2, { answerStep: null }), blocks: [{ kind: 'text', text: '已经生成的正文。' }] })
-    const caption = {
-      ...answer,
-      node: { ...answer.node, kind: 'turn-process', data: process(2), location: { kind: 'turn', turn: {
-        ...answer.node.location.turn, start: { time: Date.now() - 2000 },
-        end: stopped ? { time: Date.now(), data: { reason: { kind: 'aborted' } } } : undefined,
-      } } },
-      useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
-      useOutputPreferences: selector => selector({
-        value: { ...DEFAULTS, layout: 'cards', summaryMode: mode }, status: 'ready',
-        writable: true, ready: true, saving: false, error: false,
-      }),
-      t: () => '秒',
-    } as ComponentProps<typeof TurnProcess>
-    return <div data-slot="conversation.chat.flow">
-      <div id="history" data-chat-turn="0" data-chat-flow-kind="assistant-step">历史消息</div>
-      <div id="prompt" data-chat-turn="1" data-chat-flow-kind="user">用户问题</div>
-      <div id="context" data-chat-turn="1" data-chat-flow-kind="context">本轮上下文</div>
-      <div data-chat-turn="1" data-chat-flow-kind="turn-process"><TurnProcess {...caption} /></div>
-      <div id="past-tools" data-chat-turn="1" data-chat-group-key="past">
-        <div data-chat-turn="1" data-chat-flow-kind="tool-call">旧工具结果</div>
-      </div>
-      <div id="pending-group" data-chat-turn="1" data-chat-group-key="pending">
-        <div id="question" data-chat-turn="1" data-chat-flow-kind="tool-call">
-          <button data-tool="ask_user_question" data-state={stopped ? 'stopped' : 'running'}>回答问题</button>
-        </div>
-        <div id="neighbour" data-chat-turn="1" data-chat-flow-kind="tool-call">同组普通工具</div>
-      </div>
-      <div id="reply" data-chat-turn="1" data-chat-flow-kind="assistant-step"><Assistant {...answer} /></div>
-      {stopped && <div id="notice" data-chat-turn="1" data-chat-flow-kind="turn-error" data-turn-process-member>宿主诊断</div>}
-      {!stopped && <div id="running-footer" data-chat-running=""><span role="status">深度求索中</span>
-        <span aria-hidden="true" /><span id="native-clock">深度求索中，用时 2 秒 ···</span>
-      </div>}
-      <div id="queued">排队消息</div>
-    </div>
+test('the live status keeps its previous text throughout a 900 ms burst', async () => {
+  function Activity({ text }: { text: string }) {
+    return <LiveTurnProgress activity={useActivityNote(text)} t={() => '秒'} text={key => zh[key]} />
   }
   vi.useFakeTimers()
   try {
-    await render(view(false))
-    const toggle = mount.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
-    expect(toggle).not.toBeNull()
-    expect(toggle.parentElement?.id).toBe('native-clock')
-    expect(display('native-clock')).not.toBe('none')
-    const clock = mount.querySelector('#native-clock')!
-    expect(clock.textContent).toBe('深度求索中，用时 2 秒 ···')
-    expect(clock.nextElementSibling).toMatchObject({ className: 'dsh-output-live-note' })
-    expect(clock.nextElementSibling?.textContent).toBe('正在读取文件 · Assistant.tsx')
-    await act(() => tools.set([reads, runningTool('bash', {
-      description: '核对本地输出', command: 'fixture-private-command-text',
-    })]))
-    await act(() => vi.advanceTimersByTime(950))
-    expect(clock.nextElementSibling?.textContent).toBe('正在运行命令 · 核对本地输出')
-    await act(() => assistants.set([{ status: 'settled', turn: 1, step: 2, time: 100,
-      blocks: [{ kind: 'reasoning', text: 'fixture-private-reasoning' },
-        { kind: 'text', text: '接下来核对结果。' }, { kind: 'tool-call', name: 'bash', callId: 'bash', argsRaw: '{}' }],
-    }]))
-    await act(() => vi.advanceTimersByTime(950))
-    expect(clock.nextElementSibling?.textContent).toBe('接下来核对结果。')
-    await render(view(false, 'recap'))
-    expect(clock.querySelector('[data-output-process-toggle]')).toBe(toggle)
-    expect(clock.nextElementSibling?.getAttribute('data-summary-view')).toBe('recap')
-    expect(clock.parentElement?.querySelector(':scope > span:last-of-type:not([role], [aria-hidden])')).toBe(clock)
-    await render(view(false))
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(display('past-tools')).toBe('none')
-    expect(display('neighbour')).toBe('none')
-    expect(display('pending-group')).not.toBe('none')
-    expect(display('question')).not.toBe('none')
-    expect(display('reply')).not.toBe('none')
-    expect(order('running-footer')).toBe(0)
-
-    await act(() => toggle.click())
-    expect(display('past-tools')).not.toBe('none')
-    expect(order('running-footer')).toBeGreaterThan(order('history'))
-    expect(order('running-footer')).toBeGreaterThan(order('prompt'))
-    for (const id of ['context', 'past-tools', 'pending-group', 'reply', 'queued']) {
-      expect(order(id)).toBeGreaterThan(order('running-footer'))
-    }
-    await render(view(true))
-    const stoppedToggle = mount.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
-    expect(stoppedToggle.closest('[data-chat-flow-kind]')?.getAttribute('data-chat-flow-kind')).toBe('turn-process')
-    expect(stoppedToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(stoppedToggle.textContent).toContain(zh.stopped)
-    expect(order('past-tools')).toBe(0)
-    await act(() => stoppedToggle.click())
-    expect(display('past-tools')).toBe('none')
-    expect(display('pending-group')).toBe('none')
-    expect(display('reply')).not.toBe('none')
-    expect(display('notice')).not.toBe('none')
+    await render(<Activity text="读取记录" />)
+    const status = mount.querySelector('[role="status"]')!
+    const indicator = mount.querySelector('.dsh-output-live-indicator')
+    expect(indicator).not.toBeNull()
+    expect(indicator?.textContent).toContain(zh.activityLive)
+    expect(indicator?.nextElementSibling).toBe(status)
+    await render(<Activity text="读取图片" />)
+    expect(status.textContent).toBe('读取记录')
+    await act(() => vi.advanceTimersByTime(450))
+    await render(<Activity text="运行校验" />)
+    expect(mount.querySelector('[role="status"]')).toBe(status)
+    await act(() => vi.advanceTimersByTime(449))
+    expect(status.textContent).toBe('读取记录')
+    await act(() => vi.advanceTimersByTime(1))
+    expect(status.textContent).toBe('运行校验')
   } finally {
     vi.useRealTimers()
-    stylesheet.remove()
-    document.documentElement.removeAttribute('data-dsh-output-renderer')
   }
 })
