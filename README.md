@@ -4,12 +4,12 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.2**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.6**。这是可卸载的插件，需要已有 DSH 宿主。
 
 `1.2.0` 把「简洁对话」的阶段旁白、工具与看图合并到同一条时间线。
 
 - **Web 搜索来源卡片**：宿主 `web_search` 的根调用显示来源胶囊，默认折叠；点击展开 3 张来源卡片 + “还有 N 个来源”，可继续展开全部。只使用宿主已记录的 `meta.sources`，不抓取 favicon、不新增搜索后端。宿主没有 `tool.call.toolview` 时保留原生行，`web_fetch` 与 PTC 子调用不走富卡片。
-- **简洁对话**：生成中按顺序显示模型阶段旁白、合并后的工具活动与直接可见的看图缩略图，末尾显示「深度求索中」、计时和当前动作。完成后点「用时」回看同一时间线。搜索来源可在对应活动组里展开，系统上下文与原始思考收在次级折叠区。
+- **简洁对话**：生成中在顶部显示「深度求索中」、计时和当前动作，下方依次出现阶段旁白、合并工具活动与看图缩略图。提问、回答和中途追问按宿主顺序显示。完成后点击「用时」回看过程。搜索来源可在对应活动组里展开，系统上下文与原始思考收在次级折叠区。
 - **工作步骤入口**：支持的 DSH 版本会在通用设置提供“打开输出外观”。停用插件后，DSH 恢复显示原来的工作步骤选项和已保存的值。
 
 **1.0.7** 将流式输出的监听限制在答复生成期间。结束后立即释放监听，淡入模式才观察正文宽度。[v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [验证记录](./VALIDATION.md)

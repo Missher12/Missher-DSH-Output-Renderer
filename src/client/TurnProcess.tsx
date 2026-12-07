@@ -5,27 +5,49 @@ import { Assistant, type OutputInjected } from './Assistant.tsx'
 import { ImageActivity } from './ReadImage.tsx'
 import { duration, LiveTurnProgress } from './LiveTurnProgress.tsx'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
-import { TurnStageSummaries, useActivityNote } from './TurnStageSummaries.tsx'
-import { liveToolActivity, projectTimeline, toolPhase, turnAnswerStep } from './stage-summary.ts'
+import { TurnStageSummaries } from './TurnStageSummaries.tsx'
+import { activeTimelineTitle, beforeNativeInteraction, projectTimeline, toolPhase, turnAnswerStep } from './stage-summary.ts'
 
 type Props = ChatNodeViewProps<'turn-process'> & InjectFace<OutputInjected> & { renderFactorySlot?: unknown }
 type Turn = Extract<Props['node']['location'], { kind: 'turn' }>['turn']
 
-/** De-duplicate projected source seats for this turn. Native replies, inputs and unrelated seats keep their positions. */
-function projectedSeatStyles(turn: number, ownsQuestions: boolean): string {
+const EMPTY_KEYS: readonly string[] = []
+
+function chatSeatKey(key: string): string {
+  const escaped = key.replace(/[^a-z0-9_-]/giu, char => '\\' + char.codePointAt(0)!.toString(16) + ' ')
+  return `[data-chat-node-key="${escaped}"]`
+}
+
+/** De-duplicate the prefix. Native input and everything that follows it stay at their own seats. */
+function projectedSeatStyles(turn: number, timelineId: string, prefix: ReturnType<typeof beforeNativeInteraction>): string {
   const seat = `[data-chat-turn="${turn}"]`
   const control = `${seat}[data-chat-flow-kind="turn-process"]`
-  const flow = `html[data-dsh-output-renderer="cards"] :is([data-slot="conversation.chat.flow"], [data-chat-flow]):has(> ${control} [data-output-timeline])`
+  const flow = `html[data-dsh-output-renderer="cards"] :is([data-slot="conversation.chat.flow"], [data-chat-flow]):has(> ${control} [data-output-timeline="${timelineId}"])`
   const group = `${flow} > ${seat}[data-chat-group-key]`
   const source = ':is([data-chat-flow-kind="assistant-step"], [data-chat-flow-kind="tool-call"], [data-chat-flow-kind="context"], [data-chat-flow-kind="model-retry"])'
-  const keep = ownsQuestions ? '.dsh-output-assistant:is([data-output-conclusion], [data-output-visible-answer])'
-    : '.dsh-output-assistant:is([data-output-conclusion], [data-output-visible-answer]), [data-tool="ask_user_question"]'
-  const member = `${seat}${source}:not(:has(${keep}))`
-  return `
+  const answer = '.dsh-output-assistant:is([data-output-conclusion], [data-output-visible-answer])'
+  const keep = `${answer}, [data-tool="ask_user_question"]`
+  const owned = prefix?.keys.length ? `:is(${prefix.keys.map(chatSeatKey).join(', ')})` : ''
+  const managed = owned || source
+  const member = `${seat}${managed}:not(:has(${keep}))`
+  const deduplicate = prefix?.keys.length === 0 ? '' : `
 ${flow} > ${member},
 ${group} ${member},
-${group}:not(:has([data-chat-flow-kind]:not(${source}), ${keep})) { display: none !important; }
-${flow} ${seat}[data-chat-flow-kind="assistant-step"] .dsh-output-assistant:is([data-output-conclusion], [data-output-visible-answer]) :is(.dsh-output-thinking, .dsh-output-stopped) {
+${group}:has(${managed}):not(:has([data-chat-flow-kind]:not(${managed}), ${keep})) { display: none !important; }
+`
+  const sourceHidden = prefix?.keys.length === 0 ? '' : `, ${member}`
+  const groupRow = `${seat}[data-chat-node-key]:not([hidden], :empty, :has(> [data-slot="conversation.chat.node"]:empty)${sourceHidden})`
+  const groupContent = `${group} [data-step-process-content]`
+  const nativeBoundary = prefix ? `${group} ${seat}${chatSeatKey(prefix.boundaryKey)},\n` : ''
+  // The host gives its next seat 16px and resets the gap inside a step group.
+  // Only visible group rows count as neighbours, so the first uses the outer gap alone.
+  return `
+${deduplicate}
+${flow} > ${control} ~ ${seat}:not([data-chat-flow-kind="turn-tail"]),
+${group} > [data-step-process-body] { --dsh-chat-flow-gap: 10px !important; }
+${nativeBoundary}${groupContent} > ${groupRow} { margin-block-start: 0; }
+${groupContent} > ${groupRow} ~ ${groupRow} { margin-block-start: var(--dsh-chat-flow-gap); }
+${flow} ${seat}[data-chat-flow-kind="assistant-step"] ${answer} :is(.dsh-output-thinking, .dsh-output-stopped) {
   display: none;
 }
 `
@@ -42,10 +64,11 @@ export function ProcessToggle({ children, open, toggle, bodyId, buttonRef }: {
 }
 
 function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
-  const { node, useChat, outputText, useOutputPreferences, renderFactorySlot, loadImage, renderMessageImages, revealQuestion, t } = props
+  const { node, useChat, outputText, useOutputPreferences, renderFactorySlot, loadImage, renderMessageImages, t } = props
   const { textSize } = useOutputPreferences(state => state.value)
   const nodes = useChat(snapshot => snapshot.nodes)
   const id = node.data.turn
+  const keys = useChat(snapshot => snapshot.locations?.getTurn(id) ?? EMPTY_KEYS)
   const tools = nodes.turnDataSource(id, 'tool-call')
   const assistants = nodes.turnDataSource(id, 'assistant-step')
   const contexts = nodes.turnDataSource(id, 'context')
@@ -56,9 +79,17 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
   const retryRows = useSyncExternalStore(retries.subscribe, retries.getSnapshot)
   const closed = turn.status === 'closed'
   const closingStep = closed ? turnAnswerStep(node.data.answerStep, steps.at(-1)) : null
-  const timeline = useMemo(() => projectTimeline(calls, steps, contextRows, retryRows, closingStep, !closed),
-    [calls, steps, contextRows, retryRows, closingStep, closed])
-  const activity = useActivityNote(liveToolActivity(calls, steps.at(-1), outputText))
+  const prefix = useMemo(() => beforeNativeInteraction(nodes, keys),
+    [nodes, keys, calls, steps, contextRows, retryRows])
+  const sourceData = prefix?.data
+  const timeline = useMemo(() => projectTimeline(
+    sourceData ? calls.filter(call => sourceData.has(call)) : calls,
+    sourceData ? steps.filter(step => sourceData.has(step)) : steps,
+    sourceData ? contextRows.filter(row => sourceData.has(row)) : contextRows,
+    sourceData ? retryRows.filter(row => sourceData.has(row)) : retryRows,
+    closingStep, !closed,
+  ), [calls, steps, contextRows, retryRows, closingStep, closed, sourceData])
+  const activity = !closed && !prefix ? activeTimelineTitle(timeline, steps.at(-1), outputText) : undefined
   const [replayOpen, setReplayOpen] = useState(false)
   const [mounted, setMounted] = useState(!closed)
   const bodyId = useId()
@@ -71,8 +102,7 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
     }
     wasClosed.current = closed
   }, [closed])
-  const ownsQuestions = revealQuestion !== undefined
-  const css = useMemo(() => projectedSeatStyles(id, ownsQuestions), [id, ownsQuestions])
+  const css = useMemo(() => projectedSeatStyles(id, bodyId, prefix), [id, bodyId, prefix])
   const start = turn.start?.time
   const hasProcess = timeline.entries.length > 0 || timeline.system.length > 0
   const elapsed = start === undefined || turn.end === undefined ? undefined : Math.max(1000, turn.end.time - start)
@@ -82,7 +112,7 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
   const endStatus = stopped ? outputText('stopped') : reason === 'error' ? outputText('processFailed') : undefined
   const caption = endStatus ? `${label} · ${endStatus}` : label
 
-  return <section className="dsh-output-timeline" data-output-timeline data-output-text-size={textSize}>
+  return <section className="dsh-output-timeline" data-output-timeline={bodyId} data-output-text-size={textSize}>
     <style>{css}</style>
     {closed && (hasProcess
       ? <ProcessToggle buttonRef={button} bodyId={bodyId} open={replayOpen} toggle={() => {
@@ -90,11 +120,11 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
         setReplayOpen(!replayOpen)
       }}>{caption}</ProcessToggle>
       : elapsed !== undefined && <span className="dsh-output-process-caption">{caption}</span>)}
-    <div ref={body}>
+    {!closed && <LiveTurnProgress start={start} text={outputText} t={t} />}
+    <div className="dsh-output-timeline-body" ref={body}>
       <TimelineBody id={bodyId} open={!closed || replayOpen}>
-        {(!closed || mounted) && <TurnStageSummaries timeline={ownsQuestions ? timeline : {
-          ...timeline, entries: timeline.entries.filter(entry => entry.kind !== 'question'),
-        }} closed={closed} text={outputText} useOutputPreferences={useOutputPreferences} revealQuestion={revealQuestion}
+        {(!closed || mounted) && <TurnStageSummaries timeline={timeline} activity={activity}
+        closed={closed} text={outputText}
         inspectCall={props.inspectCall} renderImage={call => <ImageActivity t={outputText} callId={call.callId}
           toolName={call.name} phase={toolPhase(call)} block={call} loadImage={loadImage} renderFactorySlot={renderFactorySlot}
           renderMessageImages={typeof renderMessageImages === 'function'
@@ -104,7 +134,6 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
           node={{ ...node, kind: 'assistant-step', data: assistant }} />} />}
       </TimelineBody>
     </div>
-    {!closed && <LiveTurnProgress activity={activity} start={start} text={outputText} t={t} />}
   </section>
 }
 

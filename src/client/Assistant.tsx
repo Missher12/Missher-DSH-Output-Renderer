@@ -25,7 +25,6 @@ export interface OutputInjected {
   /** Newer Chat owners expose this through the deliverables service, rather than common props. */
   fileMentions?: FileMentions
   resolveFilePath?: (path: string) => string
-  revealQuestion?: (callId: string) => boolean
 }
 type ChatProps = ChatNodeViewProps<'assistant-step'> & InjectFace<OutputInjected>
 /** Image group currency the running Chat owner hands down; identical in both supported hosts. */

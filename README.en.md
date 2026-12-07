@@ -9,7 +9,7 @@ Four assistant output layouts with full reasoning, independent tool details, and
 `1.2.0` puts public progress notes, tool activity and viewed images on a single Concise chat timeline.
 
 - **Web search source cards**: a root `web_search` call shows a source pill that is collapsed by default; click to expand three cards plus "more sources", then expand to all. It reads only persisted `meta.sources`, adds no search backend and fetches no favicons. Hosts without `tool.call.toolview` keep the native row; `web_fetch` and PTC child calls keep the generic presentation.
-- **Concise chat** uses one chronological timeline. Adjacent tools form expandable activity groups and viewed images show thumbnails immediately. The live clock and current action sit at the end. Open the elapsed-time row to review the same activity, with system context and reasoning in a secondary disclosure.
+- **Concise chat** uses one chronological timeline. Adjacent tools form expandable activity groups and viewed images show thumbnails immediately. The live clock and current action sit above the timeline. Native questions and interleaved inputs stay where they occurred. Open the elapsed-time row to review the projected activity, with system context and reasoning in a secondary disclosure.
 - **Work details shortcut**: supported DSH versions show “Open output appearance” in General Settings. Disabling the plugin restores the native work-details controls and their saved values.
 
 **1.0.7** limits streaming listeners to active replies and observes text width only while fade-in is enabled for an active reply. [v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [Validation notes](./VALIDATION.md)

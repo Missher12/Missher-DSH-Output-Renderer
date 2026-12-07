@@ -1,13 +1,14 @@
 import { useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { NS, type Translate } from './locales.ts'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
 import { imageCountLabel, readImageAttachments } from './read-image.ts'
+import type { OutputInjected } from './Assistant.tsx'
 import type { ToolViewOwner } from './websearch.ts'
 
-type Props = ToolViewOwner & PropsLocale<typeof NS> & { renderFactorySlot?: unknown }
+type Props = ToolViewOwner & PropsLocale<typeof NS> & InjectFace<Pick<OutputInjected, 'hooks'>> & { renderFactorySlot?: unknown }
 type Gallery = (name: 'conversation.images.content', props: {
   images: readonly { attachment: ReturnType<typeof readImageAttachments>[number] }[]
   loadImage: NonNullable<Props['loadImage']>
@@ -52,8 +53,10 @@ type ImageProps = Omit<ToolViewOwner, 'useDisclosure'> & {
   nativeDisclosure?: ReturnType<ToolViewOwner['useDisclosure']>
 }
 
-export function ReadImageRow({ useDisclosure, ...props }: Props) {
-  return <ImageActivity {...props} nativeDisclosure={useDisclosure()} />
+export function ReadImageRow({ useDisclosure, useOutputPreferences, ...props }: Props) {
+  const concise = useOutputPreferences(state => state.value.layout === 'cards')
+  const nativeDisclosure = useDisclosure()
+  return <ImageActivity {...props} nativeDisclosure={concise ? undefined : nativeDisclosure} />
 }
 
 /** Use the session-authorized gallery and keep the local expand choice with the call. */

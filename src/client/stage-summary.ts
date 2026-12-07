@@ -1,6 +1,7 @@
-import type { AssistantChatData, ChatNode, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { AssistantChatData, ChatNode, ChatNodeStore, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
+import { readWebSearch } from './websearch.ts'
 
 type ContextData = ChatNode<'context'>['data']
 type RetryData = ChatNode<'model-retry'>['data']
@@ -10,11 +11,12 @@ export type TimelineEntry =
   | { kind: 'note'; id: string; text: string; running?: boolean }
   | { kind: 'response'; id: string; assistant: AssistantChatData }
   | { kind: 'group'; id: string; calls: ToolCallBlock[] }
-  | { kind: 'image' | 'question' | 'error'; id: string; call: ToolCallBlock }
+  | { kind: 'image' | 'error'; id: string; call: ToolCallBlock }
   | { kind: 'retry'; id: string }
 
 export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: string; text: string }
 export type Timeline = { entries: TimelineEntry[]; system: SystemEntry[] }
+export type ActivityTitle = { text: string; icon: ActivityFamily; groupId?: string }
 
 export function publicProgress(assistant: AssistantChatData | undefined): string | undefined {
   const text = assistant?.blocks.flatMap(block => block.kind === 'text' && block.text.trim() ? [block.text.trim()] : [])
@@ -29,10 +31,6 @@ export function toolPhase(call: ToolCallBlock) {
 export function toolFailed(call: ToolCallBlock): call is ToolResultNode {
   return 'kind' in call && (call.isError || call.error?.code === 'interrupted'
     || (call.meta as { stopped?: unknown } | undefined)?.stopped === true)
-}
-
-export function toolArgs(call: ToolCallBlock): string | undefined {
-  return 'kind' in call ? call.call?.argsRaw : call.phase === 'start' ? call.argsRaw : undefined
 }
 
 export function activityFamily(name: string): ActivityFamily {
@@ -86,6 +84,40 @@ export function toolDetail(call: ToolCallBlock): string | undefined {
   }
 }
 
+function toolCommand(call: ToolCallBlock): string | undefined {
+  const value = call.args?.value?.('command')
+  return typeof value === 'string' ? value : argument(call, 'command')
+}
+
+function singleLine(value: string | undefined): string | undefined {
+  return value?.replace(/\s+/gu, ' ').trim() || undefined
+}
+
+function fileName(path: string): string {
+  return path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path
+}
+
+export function toolDetailLabel(call: ToolCallBlock, t: Translate): string {
+  const family = activityFamily(call.name)
+  const phase = toolPhase(call)
+  const action = t(toolAction(call))
+  const detail = singleLine(toolDetail(call))
+  if (family === 'command') return singleLine(toolCommand(call)) ?? detail ?? action
+  if (family === 'web' || family === 'find') {
+    const query = detail ?? (family === 'web' ? singleLine(readWebSearch(phase, call).query) : undefined)
+    return query ? t('activityDetailSearch').replace('{target}', () => query) : action
+  }
+  if (detail && (family === 'read' || family === 'edit')) {
+    const target = fileName(detail)
+    if (phase === 'result') {
+      const key = family === 'read' ? 'activityDetailRead' : call.name === 'write' ? 'activityDetailWrite' : 'activityDetailEdit'
+      return t(key).replace('{target}', () => target)
+    }
+    return `${t('activityRunning').replace('{action}', action)} ${target}`
+  }
+  return detail ? `${action} ${detail}` : action
+}
+
 const groupLabels: Record<ActivityFamily, readonly [OutputKey, OutputKey]> = {
   read: ['groupReadOne', 'groupRead'], find: ['groupFindOne', 'groupFind'], command: ['groupCommandOne', 'groupCommand'],
   edit: ['groupEditOne', 'groupEdit'], web: ['webSearchDone', 'groupWeb'], browse: ['groupBrowseOne', 'groupBrowse'],
@@ -113,9 +145,39 @@ export function toolResultText(call: ToolCallBlock): string {
   return 'kind' in call ? call.error?.reason || textParts(call.content) : ''
 }
 
+function containsQuestion(call: ToolCallBlock): boolean {
+  return call.name === 'ask_user_question' || (call.subCalls?.some(containsQuestion) ?? false)
+}
+
+// This wire shape also covers kinds registered by newer hosts, such as question-reply.
+type OrderedChatNode = NonNullable<ReturnType<ChatNodeStore['get']>> & { kind: string; data: unknown }
+
+/** The Turn header can only project work before the first native interaction. */
+export function beforeNativeInteraction(nodes: ChatNodeStore, keys: readonly string[]) {
+  const ordered = keys.map(key => nodes.get(key) as OrderedChatNode | undefined)
+  const firstOutput = ordered.findIndex(node => node?.kind === 'turn-process') + 1
+  const boundary = ordered.findIndex((node, index) => {
+    if (index < firstOutput || node?.visibility !== 'visible') return false
+    if (node.kind === 'steering' || node.kind === 'question-reply') return true
+    // The host owns the composer and the transcript of both foreground and timed questions.
+    return node.kind === 'tool-call' && containsQuestion((node.data as ToolChatData).root)
+  })
+  if (boundary === -1) return
+  const projectable = new Set(['assistant-step', 'tool-call', 'context', 'model-retry'])
+  const prefixKeys: string[] = []
+  const data = new Set<unknown>()
+  for (const [index, node] of ordered.slice(0, boundary).entries()) {
+    if (node === undefined || !projectable.has(node.kind)) continue
+    prefixKeys.push(keys[index]!)
+    data.add(node.data)
+  }
+  return { keys: prefixKeys, data, boundaryKey: keys[boundary]! }
+}
+
 type TimelineEvent = { time: number; seq: number; entry: Exclude<TimelineEntry, { kind: 'group' }> | ToolCallBlock }
 
 function addTool(events: TimelineEvent[], call: ToolCallBlock) {
+  if (containsQuestion(call)) return
   const result = 'kind' in call
   const position = { time: result ? call.callTime ?? call.time : call.time, seq: result ? call.seq : 0 }
   const id = `tool:${call.callId}`
@@ -124,8 +186,6 @@ function addTool(events: TimelineEvent[], call: ToolCallBlock) {
     if (text) events.push({ ...position, entry: { kind: 'note', id, text } })
   } else if (call.name === 'read_image') {
     events.push({ ...position, entry: { kind: 'image', id, call } })
-  } else if (call.name === 'ask_user_question') {
-    events.push({ ...position, entry: { kind: 'question', id, call } })
   } else if (toolFailed(call)) {
     events.push({ ...position, entry: { kind: 'error', id, call } })
   } else {
@@ -170,19 +230,37 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
     } else {
       const previous = entries.at(-1)
       if (previous?.kind === 'group') previous.calls.push(entry)
-      else entries.push({ kind: 'group', id: `group:${entry.callId}`, calls: [entry] })
+      // Keep the disclosure when the host replaces a preparing call and reorders parallel calls.
+      else entries.push({ kind: 'group', id: `group:${previous?.id ?? 'start'}`, calls: [entry] })
     }
   }
   return { entries, system: system.sort((a, b) => a.time - b.time).map(({ entry }) => entry) }
 }
 
-export function liveToolActivity(tools: readonly ToolChatData[], assistant: AssistantChatData | undefined, t: Translate): string {
-  const current = tools.findLast(({ root }) => !('kind' in root) && root.name !== PROGRESS_TOOL)?.root
-  if (!current) return t(assistant?.blocks.at(-1)?.kind === 'text' ? 'activityWriting' : 'thinkingRunning')
-  const action = t(current.name === 'ask_user_question' ? 'waitingForAnswer' : current.phase === 'preparing'
-    ? 'activityPreparing' : 'activityRunning').replace('{action}', t(toolAction(current)))
-  const detail = current.name === 'ask_user_question' ? undefined : toolDetail(current)?.split(/\r?\n/u, 1)[0]
-  return detail ? `${action} · ${detail}` : action
+function reasoningTitle(assistant: AssistantChatData | undefined): string | undefined {
+  if (assistant?.status !== 'running') return
+  const reasoning: unknown = assistant.blocks.findLast(block => block.kind === 'reasoning')?.text
+  if (typeof reasoning !== 'string') return
+  return reasoning.slice(-4096).split(/\r?\n/u).map(line =>
+    /^[\t ]*\*\*([^*]{1,80})\*\*[：:]?[\t ]*$/u.exec(line)?.[1]?.trim(),
+  ).findLast(title => !!title)
+}
+
+export function activeTimelineTitle(timeline: Timeline, assistant: AssistantChatData | undefined, t: Translate): ActivityTitle | undefined {
+  const last = timeline.entries.at(-1)
+  if (last?.kind === 'group') {
+    const current = last.calls.findLast(call => toolPhase(call) !== 'result') ?? last.calls.at(-1)!
+    const icon = activityFamily(current.name)
+    const action = t(toolPhase(current) === 'preparing' ? 'activityPreparing' : 'activityRunning')
+      .replace('{action}', t(toolAction(current)))
+    const detail = toolDetail(current)?.split(/\r?\n/u, 1)[0]?.trim()
+    const label = detail && (icon === 'read' || icon === 'edit') ? fileName(detail) : detail
+    return { icon, groupId: last.id, text: label ? `${action} · ${label}` : reasoningTitle(assistant) ?? action }
+  }
+  // Images already show their own running state. Let the visible reply stream speak for itself.
+  if (last?.kind === 'image' && toolPhase(last.call) !== 'result') return
+  if (last?.kind === 'response' && assistant?.blocks.at(-1)?.kind === 'text') return
+  return { icon: 'other', text: reasoningTitle(assistant) ?? t('thinkingRunning') }
 }
 
 export function turnAnswerStep(answerStep: number | null | undefined, last: AssistantChatData | undefined): number | null {

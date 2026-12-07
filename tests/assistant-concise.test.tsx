@@ -10,8 +10,6 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Assistant } from '../src/client/Assistant.tsx'
 import { TurnProcess } from '../src/client/TurnProcess.tsx'
-import { LiveTurnProgress } from '../src/client/LiveTurnProgress.tsx'
-import { useActivityNote } from '../src/client/TurnStageSummaries.tsx'
 import { DEFAULTS, type Layout } from '../src/preferences.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -325,21 +323,27 @@ test('non-concise layouts never enter conclusion mode even with a final answer p
   expect(html).toContain('完整思考。')
 })
 
-test('one timeline sits above the live indicator and reopens with the same entries and a separate system disclosure', async () => {
+test('one timeline follows the live indicator and reopens with the same entries and a separate system disclosure', async () => {
   const stylesheet = document.createElement('style')
   stylesheet.textContent = styles
   stylesheet.dataset.timelineTest = ''
   document.head.append(stylesheet)
   document.documentElement.dataset.dshOutputRenderer = 'cards'
-  const base = props({ blocks: [] })
+  const inspectCall = vi.fn()
+  const base = { ...props({ blocks: [] }), inspectCall }
   const read: ToolChatData = { root: { kind: 'tool-result', time: 300, seq: 3, callTime: 290,
     callId: 'read-1', name: 'read', call: null, isError: false, content: [], subCalls: [],
+    args: { textPrefix: (key: string) => key === 'file_path' ? 'src/option.go' : undefined },
+  } as ToolResultNode }
+  const edit: ToolChatData = { root: { kind: 'tool-result', time: 321, seq: 4, callTime: 320,
+    callId: 'edit-1', name: 'edit', call: null, isError: false, content: [], subCalls: [],
+    args: { textPrefix: (key: string) => key === 'file_path' ? 'docs/README.md' : undefined },
   } as ToolResultNode }
   const search: ToolChatData = { root: { kind: 'tool-result', time: 340, seq: 4, callTime: 330, callId: 'search-1',
     name: 'web_search', call: { name: 'web_search', argsRaw: '{"query":"输出"}' }, isError: false, content: [], subCalls: [],
     meta: { sources: [{ url: 'https://example.com/report', title: '核对报告' }], truncated: false },
   } as ToolResultNode }
-  const tools = createSnapshotStore([read, search])
+  const tools = createSnapshotStore([read, edit, search])
   const assistants = createSnapshotStore<AssistantChatData[]>([{ status: 'settled', turn: 1, step: 1, time: 100, blocks: [
     { kind: 'reasoning', text: '私有思考' }, { kind: 'text', text: '我先核对配置。' },
     { kind: 'tool-call', name: 'read', callId: 'read-1', argsRaw: '{}' },
@@ -360,7 +364,9 @@ test('one timeline sits above the live indicator and reopens with the same entri
   const view = (closed: boolean) => <>
     <div data-slot="conversation.chat.flow">
       <div data-chat-turn="1" data-chat-flow-kind="turn-process"><TurnProcess {...source(closed)} /></div>
-      {closed ? <Assistant {...props({ closedFinalStep: true, turnProcess: process(2), blocks: [{ kind: 'text', text: '最终答复。' }] })} />
+      {closed ? <div data-chat-node-key="answer" data-chat-turn="1" data-chat-flow-kind="assistant-step">
+        <Assistant {...props({ closedFinalStep: true, turnProcess: process(2), blocks: [{ kind: 'text', text: '最终答复。' }] })} />
+      </div>
         : <div data-chat-running>宿主原生运行状态</div>}
     </div>
   </>
@@ -370,8 +376,28 @@ test('one timeline sits above the live indicator and reopens with the same entri
   const group = timeline.querySelector('.dsh-output-activity-group button')!
   const live = timeline.querySelector('[data-output-live]')!
   expect(answer.textContent).toBe('我先核对配置。')
-  expect(group.textContent).toBe('已读取 1 个文件，已搜索网页')
-  expect(live).toBe(timeline.lastElementChild)
+  expect(getComputedStyle(answer).getPropertyValue('--output-leading').trim()).toBe('1.55')
+  expect(group.textContent).toBe('正在搜索网页')
+  expect(live.querySelector('time')).not.toBeNull()
+  expect(live.textContent).toMatch(/^深度求索中 · 用时\d+秒$/u)
+  expect(live.querySelector('[role="status"]')).toBeNull()
+  expect(mount.querySelectorAll('[data-output-live-title]')).toHaveLength(1)
+  const stream = timeline.querySelector('.dsh-output-timeline-entries')!
+  expect(live.compareDocumentPosition(stream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(getComputedStyle(timeline).getPropertyValue('--output-timeline-gap').trim()).toBe('10px')
+  for (const value of [getComputedStyle(stream).rowGap, getComputedStyle(stream).marginBlockStart]) {
+    expect(['var(--output-timeline-gap)', '10px']).toContain(value)
+  }
+  for (const row of [live, group]) {
+    expect(getComputedStyle(row).display).toBe('flex')
+    expect(getComputedStyle(row).alignItems).toBe('center')
+    expect(getComputedStyle(row).minBlockSize).toBe('20px')
+    expect(getComputedStyle(row).lineHeight).toBe('1.45')
+  }
+  for (const entry of stream.children) {
+    expect(Number.parseFloat(getComputedStyle(entry).marginBlockStart) || 0).toBe(0)
+    expect(Number.parseFloat(getComputedStyle(entry).marginBlockEnd) || 0).toBe(0)
+  }
   expect(getComputedStyle(timeline.parentElement!).display).toBe('block')
   expect(getComputedStyle(mount.querySelector('[data-chat-running]')!).display).toBe('none')
   expect(timeline.textContent).not.toContain('运行上下文详情')
@@ -382,6 +408,10 @@ test('one timeline sits above the live indicator and reopens with the same entri
   expect(elapsed.textContent).toBe('用时 2秒')
   expect(elapsed.getAttribute('aria-expanded')).toBe('false')
   expect(timeline.querySelector('[data-output-live]')).toBeNull()
+  expect(timeline.querySelector('[data-output-live-title]')).toBeNull()
+  expect(group.textContent).toBe('已读取 1 个文件，修改了文件，已搜索网页')
+  expect(getComputedStyle(elapsed).minBlockSize).toBe('20px')
+  expect(getComputedStyle(mount.querySelector('[data-chat-node-key="answer"]')!).getPropertyValue('--dsh-chat-flow-gap').trim()).toBe('10px')
   const body = document.getElementById(elapsed.getAttribute('aria-controls')!)!
   expect(body.hasAttribute('inert')).toBe(true)
   expect(mount.querySelector('.dsh-output-assistant[data-output-conclusion]')?.textContent).toContain('最终答复。')
@@ -390,13 +420,26 @@ test('one timeline sits above the live indicator and reopens with the same entri
   expect([...timeline.querySelectorAll('[data-output-entry]')]).toEqual(entries)
   expect(timeline.querySelector('a[href="https://example.com/report"]')).toBeNull()
   await act(() => (group as HTMLButtonElement).click())
-  const searchButton = timeline.querySelector<HTMLButtonElement>('.dsh-output-websearch-pill')!
-  expect(searchButton).not.toBeNull()
-  await act(() => searchButton.click())
-  expect(timeline.querySelector('a[href="https://example.com/report"]')?.textContent).toContain('核对报告')
+  const details = timeline.querySelector('.dsh-output-activity-details')!
+  expect(Number.parseFloat(getComputedStyle(details).marginBottom)).toBe(0)
+  expect(getComputedStyle(details).gap).toBe('8px')
+  const rows = Array.from(details.querySelectorAll<HTMLButtonElement>('button.dsh-output-activity-detail'))
+  expect(rows.map(row => row.textContent)).toEqual(['已读取 option.go', '已修改 README.md', '搜索 "输出"'])
+  expect(rows.map(row => row.querySelector('svg')?.getAttribute('data-output-activity-icon'))).toEqual(['read', 'edit', 'find'])
+  expect(rows.map(row => row.querySelector('svg')?.getAttribute('width'))).toEqual(['14', '14', '14'])
+  for (const row of rows) {
+    expect(getComputedStyle(row).display).toBe('flex')
+    expect(getComputedStyle(row).gap).toBe('7px')
+    const label = getComputedStyle(row.querySelector('span')!)
+    expect(label.whiteSpace).toBe('nowrap')
+    expect(label.textOverflow).toBe('ellipsis')
+  }
+  await act(() => rows[2]!.click())
+  expect(inspectCall).toHaveBeenCalledExactlyOnceWith('search-1')
   const drawer = timeline.querySelector<HTMLButtonElement>('.dsh-output-system-drawer > button')!
   expect(drawer.textContent).toBe('查看已折叠的 2 条系统上下文与原始思考')
   expect(drawer.getAttribute('aria-expanded')).toBe('false')
+  expect(Number.parseFloat(getComputedStyle(drawer.parentElement!).marginBlockStart) || 0).toBe(0)
   expect(body.textContent).not.toContain('运行上下文详情')
   await act(() => drawer.click())
   expect(timeline.textContent).toContain('runtime-context')
@@ -404,27 +447,165 @@ test('one timeline sits above the live indicator and reopens with the same entri
   expect(styles).not.toMatch(/(?:reading-)?order:\s*[12];|padding-inline-start:\s*20px/u)
 })
 
-test('the live status keeps its previous text throughout a 900 ms burst', async () => {
-  function Activity({ text }: { text: string }) {
-    return <LiveTurnProgress activity={useActivityNote(text)} t={() => '秒'} text={key => zh[key]} />
+test.each(['question', 'question-reply', 'steering'] as const)('%s stays in the native flow between earlier and later output', async boundary => {
+  const stylesheet = document.createElement('style')
+  stylesheet.textContent = styles
+  stylesheet.dataset.timelineTest = ''
+  document.head.append(stylesheet)
+  document.documentElement.dataset.dshOutputRenderer = 'cards'
+  const base = props({ blocks: [] })
+  const makeRead = (id: string, time: number): ToolChatData => ({
+    root: { kind: 'tool-result', time, seq: time, callTime: time - 1, name: 'read', callId: id,
+      call: null, content: [], subCalls: [], isError: false } as ToolResultNode,
+  })
+  const read = makeRead('before', 10)
+  const after = makeRead('after', 40)
+  const question: ToolChatData = { root: {
+    phase: 'start', turn: 1, step: 1, time: 20, callId: 'ask', name: 'ask_user_question', argsRaw: '{}', subCalls: [],
+  } as ToolChatData['root'] }
+  const later: AssistantChatData = { status: 'settled', time: 50, turn: 1, step: 2, blocks: [
+    { kind: 'text', text: '交互之后的阶段旁白' }, { kind: 'tool-call', callId: 'after', name: 'read', argsRaw: '{}' },
+  ] }
+  const currentKind = boundary === 'question' ? 'tool-call' : boundary
+  const records = [
+    { key: 'control', kind: 'turn-process', data: process(null) },
+    { key: 'before', kind: 'tool-call', data: read },
+    { key: 'native-input', kind: currentKind, data: boundary === 'question' ? question : {} },
+    { key: 'after', kind: 'tool-call', data: after },
+    { key: 'assistant-after', kind: 'assistant-step', data: later },
+  ].map(record => ({ ...record, visibility: 'visible' }))
+  const scoped = records.map(row => row.key)
+  const tools = createSnapshotStore(boundary === 'question' ? [read, question, after] : [read, after])
+  const assistants = createSnapshotStore([later])
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { get: (key: string) => records.find(row => row.key === key),
+    turnDataSource: (_turn: number, kind: string) => kind === 'tool-call' ? tools : kind === 'assistant-step' ? assistants : empty,
+  }, locations: { getTurn: () => scoped } } as unknown as ChatSnapshot
+  const source = { ...base, node: { ...base.node, ...records[0], data: process(null) },
+    useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
+  } as unknown as ComponentProps<typeof TurnProcess>
+  await render(<div data-slot="conversation.chat.flow">
+    <div data-chat-turn="1" data-chat-flow-kind="turn-process"><TurnProcess {...source} /></div>
+    <div id="native-mixed" data-chat-turn="1" data-chat-group-key="mixed">
+      <div data-step-process-body>
+        <div data-step-process-content>
+          <div id="before-seat" data-chat-node-key="before" data-chat-turn="1" data-chat-flow-kind="tool-call">前面的原生工具</div>
+          <div data-chat-node-key="empty" data-chat-turn="1"><div data-slot="conversation.chat.node" /></div>
+          <div id="native-input" data-chat-node-key="native-input" data-chat-turn="1" data-chat-flow-kind={currentKind}>
+            {boundary === 'question' ? <button type="button" data-tool="ask_user_question" data-state="running">等待回答</button> : '穿插的输入'}
+          </div>
+          <div id="after-seat" data-chat-node-key="after" data-chat-turn="1" data-chat-flow-kind="tool-call">后续原生工具</div>
+        </div>
+      </div>
+    </div>
+    <div id="assistant-after" data-chat-turn="1" data-chat-node-key="assistant-after" data-chat-flow-kind="assistant-step">交互之后的阶段旁白</div>
+    <div id="other-turn" data-chat-turn="2" data-chat-node-key="other" data-chat-flow-kind="assistant-step">后续回合</div>
+  </div>)
+  const timeline = mount.querySelector('[data-output-timeline]')!
+  const input = mount.querySelector('#native-input')!
+  const afterSeat = mount.querySelector('#after-seat')!
+  expect(timeline.querySelector('.dsh-output-activity-group > button')?.textContent).toBe('已读取 1 个文件')
+  expect(timeline.textContent).not.toContain('交互之后的阶段旁白')
+  expect(timeline.contains(input)).toBe(false)
+  expect(getComputedStyle(input).display).not.toBe('none')
+  expect(Number.parseFloat(getComputedStyle(input).marginBlockStart)).toBe(0)
+  for (const selector of ['#native-mixed', '#native-mixed [data-step-process-body]', '#assistant-after']) {
+    expect(getComputedStyle(mount.querySelector(selector)!).getPropertyValue('--dsh-chat-flow-gap').trim()).toBe('10px')
   }
+  expect(['var(--dsh-chat-flow-gap)', '10px']).toContain(getComputedStyle(afterSeat).marginBlockStart)
+  expect(getComputedStyle(mount.querySelector('#other-turn')!).getPropertyValue('--dsh-chat-flow-gap')).toBe('')
+  expect(getComputedStyle(afterSeat).display).not.toBe('none')
+  expect(getComputedStyle(mount.querySelector('#before-seat')!).display).toBe('none')
+  expect(timeline.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(input.compareDocumentPosition(afterSeat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('a running tool takes over the bottom activity, keeps its disclosure, and settles in place', async () => {
   vi.useFakeTimers()
   try {
-    await render(<Activity text="读取记录" />)
-    const status = mount.querySelector('[role="status"]')!
-    const indicator = mount.querySelector('.dsh-output-live-indicator')
-    expect(indicator).not.toBeNull()
-    expect(indicator?.textContent).toContain(zh.activityLive)
-    expect(indicator?.nextElementSibling).toBe(status)
-    await render(<Activity text="读取图片" />)
-    expect(status.textContent).toBe('读取记录')
-    await act(() => vi.advanceTimersByTime(450))
-    await render(<Activity text="运行校验" />)
-    expect(mount.querySelector('[role="status"]')).toBe(status)
-    await act(() => vi.advanceTimersByTime(449))
-    expect(status.textContent).toBe('读取记录')
+    const inspectCall = vi.fn()
+    const base = { ...props({ blocks: [] }), inspectCall }
+    const tools = createSnapshotStore<ToolChatData[]>([], { flush: 'sync' })
+    const assistants = createSnapshotStore<AssistantChatData[]>([], { flush: 'sync' })
+    const empty = createSnapshotStore([])
+    const chat = { nodes: { turnDataSource: (_turn: number, kind: string) =>
+      kind === 'tool-call' ? tools : kind === 'assistant-step' ? assistants : empty,
+    } } as unknown as ChatSnapshot
+    const source = {
+      ...base, node: { ...base.node, kind: 'turn-process', data: process(null) },
+      useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
+    } as unknown as ComponentProps<typeof TurnProcess>
+    await render(<TurnProcess {...source} />)
+    const list = mount.querySelector('.dsh-output-timeline-entries')!
+    const liveTitle = () => list.querySelector('[data-output-live-title]')
+    expect(liveTitle()?.textContent).toBe('正在思考')
+    expect(list.lastElementChild?.getAttribute('data-output-entry')).toBe('activity')
+    expect(mount.querySelector('[data-output-live]')?.contains(liveTitle())).toBe(false)
+
+    const args = (values: Record<string, string>) => ({
+      textPrefix: (key: string, limit: number) => values[key]?.slice(0, limit), value: (key: string) => values[key],
+    })
+    const command = (callId: string, time: number, description: string, command: string) => ({
+      phase: 'start', name: 'bash', callId, time, turn: 1, step: 1, argsRaw: '{}',
+      args: args({ description, command }), subCalls: [],
+    } as ToolChatData['root'])
+    const finish = (call: ToolChatData['root'], time: number) => ({
+      ...call, kind: 'tool-result', seq: time, time, callTime: call.time,
+      content: [], isError: false, call: null,
+    } as ToolResultNode)
+    const first = command('check', 20, '检查入口', 'pwd')
+    const script = "cat <<'EOF'\n  第一行\n\n  第二行\nEOF"
+    const second = command('verify', 30, '核对输出间距', script)
+    const opening: AssistantChatData = { status: 'settled', step: 1, turn: 1, time: 10, blocks: [
+      { kind: 'text', text: '我先核对两项。' },
+      { kind: 'tool-call', name: 'bash', callId: second.callId, argsRaw: '{}' },
+    ] }
+    await act(() => {
+      assistants.set([opening])
+      tools.set([{ root: finish(first, 25) }, { root: second }])
+    })
+    const button = list.querySelector<HTMLButtonElement>('.dsh-output-activity-group > button')!
+    expect(liveTitle()?.textContent).toBe('正在运行命令 · 核对输出间距')
+    expect(liveTitle()?.closest('button')).toBe(button)
+    expect(list.querySelectorAll('[data-output-live-title]')).toHaveLength(1)
+    expect(list.querySelector('[data-output-entry="activity"]')).toBeNull()
+    await act(() => button.click())
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    const commands = () => [...list.querySelectorAll('.dsh-output-activity-details .dsh-output-activity-detail > span')]
+      .map(label => label.textContent)
+    expect(commands()).toEqual(['pwd', "cat <<'EOF' 第一行 第二行 EOF"])
+    expect(list.querySelector('.dsh-output-activity-details code')).toBeNull()
+    const commandRows = list.querySelectorAll<HTMLButtonElement>('button.dsh-output-activity-detail')
+    expect([...commandRows].map(row => row.querySelector('svg')?.getAttribute('data-output-activity-icon'))).toEqual(['command', 'command'])
+    await act(() => commandRows[1]!.click())
+    expect(inspectCall).toHaveBeenCalledExactlyOnceWith('verify')
+    expect(second.args?.value?.('command')).toBe(script)
+
+    const revised = command('verify', 30, '核对报告行数', script)
+    await act(() => tools.set([{ root: finish(first, 25) }, { root: revised }]))
+    await act(() => vi.advanceTimersByTime(899))
+    expect(liveTitle()?.textContent).toBe('正在运行命令 · 核对输出间距')
     await act(() => vi.advanceTimersByTime(1))
-    expect(status.textContent).toBe('运行校验')
+    expect(liveTitle()?.textContent).toBe('正在运行命令 · 核对报告行数')
+
+    const settled = finish(revised, 40)
+    await act(() => tools.set([{ root: finish(first, 25) }, { root: settled }]))
+    expect(liveTitle()?.textContent).toBe('正在运行命令 · 核对报告行数')
+    expect(list.querySelector('.dsh-output-activity-group > button')).toBe(button)
+    await act(() => assistants.set([opening, { ...opening, step: 2, time: 50, blocks: [
+      { kind: 'text', text: '工具已经检查完。' },
+      { kind: 'tool-call', name: 'read', callId: 'next', argsRaw: '{}' },
+    ] }, { status: 'running', step: 3, turn: 1, time: 60, blocks: [
+      { kind: 'reasoning', text: '**复验截图**\n\n长段落保持在原始思考中。' },
+    ] }]))
+    expect(liveTitle()).toBeNull()
+    expect(list.querySelector('.dsh-output-activity-group > button')).toBe(button)
+    expect(button.textContent).toBe('运行了 2 次命令')
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(commands()).toEqual(['pwd', "cat <<'EOF' 第一行 第二行 EOF"])
+    await act(() => vi.advanceTimersByTime(600))
+    expect(list.lastElementChild?.getAttribute('data-output-entry')).toBe('activity')
+    expect(liveTitle()?.textContent).toBe('复验截图')
   } finally {
     vi.useRealTimers()
   }

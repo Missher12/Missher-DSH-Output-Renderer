@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { AssistantChatData, ChatNode, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { activityGroupLabel, projectTimeline, publicProgress } from '../src/client/stage-summary.ts'
+import { activityGroupLabel, projectTimeline, publicProgress, toolDetailLabel } from '../src/client/stage-summary.ts'
 import { PROGRESS_TOOL } from '../src/progress-report.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -19,6 +19,15 @@ function assistant(step: number, time: number, text: string): AssistantChatData 
   ] }
 }
 
+test('PowerShell details show a compact command or fall back to its description', () => {
+  const script = '  Write-Output "first"\r\n\tWrite-Output "second"  '
+  const label = (values: Record<string, string>) => toolDetailLabel(result('powershell', 'pwsh', 10, {
+    args: { value: (key: string) => values[key], textPrefix: (key: string) => values[key] } as ToolResultNode['args'],
+  }).root, key => zh[key])
+  expect(label({ command: script, description: '读取结果' })).toBe('Write-Output "first" Write-Output "second"')
+  expect(label({ description: '  读取\n  结果  ' })).toBe('读取 结果')
+})
+
 test('contiguous tools group across context and reasoning, with the same sequence when replayed', () => {
   const file = result('file-a', 'read', 10)
   const next = result('file-b', 'read', 30)
@@ -34,9 +43,9 @@ test('contiguous tools group across context and reasoning, with the same sequenc
   const live = projectTimeline(work, assistants, [system], [], null, true)
   const replay = projectTimeline(work, assistants, [system], [], null, false)
   expect(live).toEqual(replay)
-  expect(live.entries.map(entry => entry.kind)).toEqual(['group', 'note', 'image', 'group', 'error', 'question'])
+  expect(live.entries.map(entry => entry.kind)).toEqual(['group', 'note', 'image', 'group', 'error'])
   const first = live.entries[0]!
-  expect(first).toMatchObject({ id: 'group:file-a', calls: [file.root, next.root, command.root] })
+  expect(first).toMatchObject({ id: 'group:start', calls: [file.root, next.root, command.root] })
   if (first.kind !== 'group') throw Error('Expected a collapsed activity group')
   expect(activityGroupLabel(first.calls, key => zh[key])).toBe('已读取 2 个文件，运行了命令')
   expect(live.system.map(entry => entry.label)).toEqual(['thinking', 'context', 'thinking'])
@@ -50,6 +59,15 @@ test('a completed report is a public paragraph and a skipped report does not spl
   expect(projected.entries).toMatchObject([
     { kind: 'note', text: '窄屏按钮完整。接着检查焦点。' }, { kind: 'group', calls: [{ name: 'read' }, { name: 'bash' }] },
   ])
+})
+
+test('resequencing parallel tools during dispatch keeps the original group identity', () => {
+  const opening = assistant(1, 5, '先读取并核对。')
+  const file = result('file', 'read', 30)
+  const command = result('command', 'bash', 40)
+  const started = projectTimeline([file, command], [opening], [], [], null, true)
+  const resequenced = projectTimeline([result('file', 'read', 50), command], [opening], [], [], null, true)
+  expect(resequenced.entries[1]).toMatchObject({ id: started.entries[1]!.id, calls: [command.root, expect.anything()] })
 })
 
 test('public progress retains long Markdown and the closing reply stays outside the recorded work', () => {

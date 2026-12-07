@@ -1,33 +1,34 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AssistantChatData, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { OutputInjected } from './Assistant.tsx'
 import { ImageActivity } from './ReadImage.tsx'
 import { ProgressMarkdown } from './ReportedProgress.tsx'
 import { TimelineDisclosure } from './TimelineDisclosure.tsx'
-import { WebSearchRow } from './WebSearch.tsx'
 import {
-  activityFamily, activityGroupLabel, toolAction, toolArgs, toolDetail, toolFailed, toolPhase, toolResultText,
-  type ActivityFamily, type Timeline, type TimelineEntry,
+  activityFamily, activityGroupLabel, toolAction, toolDetailLabel, toolFailed, toolResultText,
+  type ActivityFamily, type ActivityTitle, type Timeline, type TimelineEntry,
 } from './stage-summary.ts'
 
 const ACTIVITY_INTERVAL_MS = 900
+const THINKING_DELAY_MS = 420
+type Caption = Pick<ActivityTitle, 'text' | 'icon'>
 
 /** A burst only replaces the last announcement at the next tick. The previous text stays mounted. */
-export function useActivityNote(activity: string): string {
-  const [note, setNote] = useState(activity)
-  const pending = useRef(activity)
+function useActivityNote({ text, icon }: Caption): Caption {
+  const [note, setNote] = useState({ text, icon })
+  const pending = useRef(note)
   const lastPublished = useRef(Date.now())
   const timeout = useRef<number>()
   useEffect(() => {
-    pending.current = activity
-    if (timeout.current !== undefined || activity === note) return
+    pending.current = { text, icon }
+    if (timeout.current !== undefined || (text === note.text && icon === note.icon)) return
     timeout.current = window.setTimeout(() => {
       timeout.current = undefined
-      if (pending.current === note) return
+      if (pending.current.text === note.text && pending.current.icon === note.icon) return
       lastPublished.current = Date.now()
       setNote(pending.current)
     }, Math.max(0, ACTIVITY_INTERVAL_MS - (Date.now() - lastPublished.current)))
-  }, [activity, note])
+  }, [text, icon, note])
   useEffect(() => () => {
     window.clearTimeout(timeout.current)
     timeout.current = undefined
@@ -35,7 +36,7 @@ export function useActivityNote(activity: string): string {
   return note
 }
 
-const icons: Record<ActivityFamily | 'question' | 'error', ReactNode> = {
+const icons: Record<ActivityFamily | 'error', ReactNode> = {
   read: <><rect x="3" y="2" width="10" height="12" rx="1.5" /><path d="M6 5.5h4m-4 3h4m-4 3h2" /></>,
   find: <><circle cx="6.7" cy="6.7" r="3.7" /><path d="m9.5 9.5 3.4 3.4" /></>,
   command: <><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="m5 6 2 2-2 2m3.5 0H11" /></>,
@@ -43,52 +44,56 @@ const icons: Record<ActivityFamily | 'question' | 'error', ReactNode> = {
   web: <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c3.3 3.1 3.3 7.9 0 11-3.3-3.1-3.3-7.9 0-11Z" /></>,
   browse: <><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" /><path d="M2 6h12" /></>,
   other: <path d="m8 2 1.4 4.4L14 8l-4.6 1.6L8 14 6.4 9.6 2 8l4.4-1.6L8 2Z" />,
-  question: <path d="M2.5 4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v6a1.5 1.5 0 0 1-1.5 1.5H7l-3 2v-2A1.5 1.5 0 0 1 2.5 10Z" />,
   error: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.7m0 2.3h.01" /></>,
 }
 
 function ActivityIcon({ icon }: { icon: keyof typeof icons }) {
   return <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.2"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[icon]}</svg>
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-output-activity-icon={icon}>{icons[icon]}</svg>
+}
+
+function LiveCaption({ activity }: { activity: Caption }) {
+  const note = useActivityNote(activity)
+  const label = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const element = label.current
+    if (!element) return
+    const measure = () => element.toggleAttribute('data-overflow', element.scrollWidth > element.clientWidth)
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [note.text])
+  return <><ActivityIcon icon={note.icon} />
+    <span ref={label} className="dsh-output-live-title" data-output-live-title title={note.text}>
+      <span key={note.text}>{note.text}</span>
+    </span>
+  </>
 }
 
 type Props = {
   timeline: Timeline
   closed: boolean
+  activity?: ActivityTitle
   text: OutputInjected['outputText']
-  useOutputPreferences: Parameters<typeof WebSearchRow>[0]['useOutputPreferences']
   renderResponse: (assistant: AssistantChatData) => ReactNode
   renderImage: (call: ToolCallBlock) => ReturnType<typeof ImageActivity>
   inspectCall?: (callId: string) => void
-  revealQuestion?: OutputInjected['revealQuestion']
 }
 
-function questions(call: ToolCallBlock): string[] {
-  try {
-    const args: unknown = JSON.parse(toolArgs(call) ?? '{}')
-    if (typeof args !== 'object' || args === null || !('questions' in args) || !Array.isArray(args.questions)) return []
-    return args.questions.flatMap((item: unknown) => item !== null && typeof item === 'object' && 'question' in item
-      && typeof item.question === 'string' ? [item.question] : [])
-  } catch (_error) {
-    return []
-  }
-}
-
-function ToolDetail({ call, text, useOutputPreferences, inspectCall }: {
+function ToolDetail({ call, text, inspectCall }: {
   call: ToolCallBlock
-} & Pick<Props, 'text' | 'useOutputPreferences' | 'inspectCall'>) {
-  if (call.name === 'web_search') return <WebSearchRow t={text} useOutputPreferences={useOutputPreferences}
-    callId={call.callId} toolName={call.name} phase={toolPhase(call)} block={call} />
-  const action = text(toolAction(call))
-  const detail = toolDetail(call)
-  const label = detail ? `${action} · ${detail}` : action
+} & Pick<Props, 'text' | 'inspectCall'>) {
+  const family = activityFamily(call.name)
+  const label = toolDetailLabel(call, text)
+  const content = <><ActivityIcon icon={family === 'web' ? 'find' : family} /><span>{label}</span></>
   return inspectCall
-    ? <button type="button" className="dsh-output-timeline-caption dsh-output-activity-detail" title={label}
-        onClick={() => inspectCall(call.callId)}>{label}</button>
-    : <div className="dsh-output-activity-detail" title={label}>{label}</div>
+    ? <button type="button" className="dsh-output-activity-detail" onClick={() => inspectCall(call.callId)}>{content}</button>
+    : <div className="dsh-output-activity-detail" title={label}>{content}</div>
 }
 
-function TimelineItem({ entry, text, renderImage, renderResponse, useOutputPreferences, inspectCall, revealQuestion }:
+function TimelineItem({ entry, activity, text, renderImage, renderResponse, inspectCall }:
   Omit<Props, 'timeline' | 'closed'> & { entry: TimelineEntry }) {
   switch (entry.kind) {
     case 'note':
@@ -101,26 +106,11 @@ function TimelineItem({ entry, text, renderImage, renderResponse, useOutputPrefe
       return renderImage(entry.call)
     case 'group': {
       const icon = activityFamily(entry.calls[0]!.name)
-      return <TimelineDisclosure className="dsh-output-activity-group" caption={<>
-        <ActivityIcon icon={icon} /><span>{activityGroupLabel(entry.calls, text)}</span>
+      return <TimelineDisclosure className="dsh-output-activity-group" caption={activity ? <LiveCaption activity={activity} /> : <>
+        <ActivityIcon icon={icon} /><span className="dsh-output-activity-summary">{activityGroupLabel(entry.calls, text)}</span>
       </>}>
         <div className="dsh-output-activity-details">{entry.calls.map(call => <ToolDetail key={call.callId}
-          call={call} text={text} useOutputPreferences={useOutputPreferences} inspectCall={inspectCall} />)}</div>
-      </TimelineDisclosure>
-    }
-    case 'question': {
-      const prompts = questions(entry.call)
-      const reply = toolResultText(entry.call)
-      return <TimelineDisclosure className="dsh-output-question" caption={<>
-        <ActivityIcon icon="question" /><span>{text(toolPhase(entry.call) === 'result' ? 'activityAskQuestion' : 'waitingForAnswer')}</span>
-      </>}>
-        <div className="dsh-output-activity-details">
-          {prompts.map((prompt, i) => <p key={i}>{prompt}</p>)}
-          {revealQuestion && <button type="button" className="dsh-output-timeline-caption" onClick={() => {
-            if (!revealQuestion(entry.call.callId)) inspectCall?.(entry.call.callId)
-          }}>{text('openQuestion')}</button>}
-          {reply && <div className="dsh-output-activity-result">{reply}</div>}
-        </div>
+          call={call} text={text} inspectCall={inspectCall} />)}</div>
       </TimelineDisclosure>
     }
     case 'error': {
@@ -138,12 +128,25 @@ function TimelineItem({ entry, text, renderImage, renderResponse, useOutputPrefe
   }
 }
 
-export function TurnStageSummaries({ timeline, closed, ...props }: Props) {
+export function TurnStageSummaries({ timeline, closed, activity, ...props }: Props) {
   const { text } = props
+  const thinking = activity !== undefined && !activity.groupId
+  const delayThinking = thinking && timeline.entries.length > 0
+  const [thinkingReady, setThinkingReady] = useState(false)
+  useEffect(() => {
+    if (!delayThinking) {
+      setThinkingReady(false)
+      return
+    }
+    const timeout = window.setTimeout(() => setThinkingReady(true), THINKING_DELAY_MS)
+    return () => window.clearTimeout(timeout)
+  }, [delayThinking])
   return <div className="dsh-output-timeline-entries">
     {timeline.entries.map(entry => <div key={entry.id} data-output-entry={entry.kind}>
-      <TimelineItem entry={entry} {...props} />
+      <TimelineItem entry={entry} activity={entry.id === activity?.groupId ? activity : undefined} {...props} />
     </div>)}
+    {thinking && (!delayThinking || thinkingReady) && <div className="dsh-output-timeline-caption"
+      data-output-entry="activity" role="status"><LiveCaption activity={activity} /></div>}
     {closed && timeline.system.length > 0 && <TimelineDisclosure className="dsh-output-system-drawer"
       caption={text('systemDetails').replace('{count}', String(timeline.system.length))}>
       <div className="dsh-output-activity-details">{timeline.system.map(entry => <details key={entry.id}>

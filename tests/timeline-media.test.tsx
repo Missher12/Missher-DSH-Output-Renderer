@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { render, fireEvent } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ImageActivity } from '../src/client/ReadImage.tsx'
@@ -28,6 +29,17 @@ test('a valid image is expanded on arrival and the filename is only a tooltip', 
   expect(caption.getAttribute('aria-expanded')).toBe('true')
   expect(caption.getAttribute('title')).toBe('preview.png')
   expect(caption.textContent).not.toContain('preview.png')
+  const sheet = document.createElement('style')
+  sheet.textContent = readFileSync('src/client/styles.css', 'utf8')
+  document.head.append(sheet)
+  try {
+    const heading = getComputedStyle(caption)
+    const body = getComputedStyle(view.container.querySelector('.dsh-output-image-body')!)
+    expect([heading.display, heading.alignItems, heading.minBlockSize, heading.lineHeight]).toEqual(['flex', 'center', '20px', '1.45'])
+    expect([body.marginTop, body.marginBottom, body.paddingBottom]).toEqual(['6px', '0px', '3px'])
+  } finally {
+    sheet.remove()
+  }
   expect(gallery).toHaveBeenLastCalledWith('conversation.images.content',
     { images: [{ attachment }], loadImage, align: 'start' }, expect.anything())
   fireEvent.click(view.getByRole('img'))

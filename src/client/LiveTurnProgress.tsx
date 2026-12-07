@@ -28,20 +28,17 @@ function LiveClock({ start, t }: { start: number; t: Parameters<typeof duration>
   </time>
 }
 
-export function LiveTurnProgress({ activity, start, text, t }: {
-  activity: string; start?: number; text: Translate; t: Parameters<typeof duration>[1]
+export function LiveTurnProgress({ start, text, t }: {
+  start?: number; text: Translate; t: Parameters<typeof duration>[1]
 }) {
-  return <div className="dsh-output-live-progress" data-output-live>
-    <div className="dsh-output-live-indicator">
-      <span className="dsh-output-live-whale" aria-hidden="true">
-        <span className="dsh-output-live-whale-motion" style={{ maskImage: `url("${whaleMask}")` }} />
-        <svg width="100%" height="100%" viewBox="0 0 16 16" fill="none">
-          <path d={WHALE_AT_REST} stroke="currentColor" />
-        </svg>
-      </span>
-      <span className="dsh-output-live-label">{text('activityLive')}{start !== undefined ? ` · ${text('processElapsed')}` : ''}</span>
-      {start !== undefined && <LiveClock key={start} start={start} t={t} />}
-    </div>
-    <span className="dsh-output-live-action" role="status" title={activity}><span key={activity}>{activity}</span></span>
+  return <div className="dsh-output-live-indicator" data-output-live>
+    <span className="dsh-output-live-whale" aria-hidden="true">
+      <span className="dsh-output-live-whale-motion" style={{ maskImage: `url("${whaleMask}")` }} />
+      <svg width="100%" height="100%" viewBox="0 0 16 16" fill="none">
+        <path d={WHALE_AT_REST} stroke="currentColor" />
+      </svg>
+    </span>
+    <span className="dsh-output-live-label">{text('activityLive')}{start !== undefined ? ` · ${text('processElapsed')}` : ''}</span>
+    {start !== undefined && <LiveClock key={start} start={start} t={t} />}
   </div>
 }

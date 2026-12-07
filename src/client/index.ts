@@ -133,12 +133,7 @@ export function apply(ctx: Context): void {
         faceOf(key: 'workingDirectory'): { getSnapshot(): string | undefined }
       } } } | undefined
     } | undefined : undefined
-    const questions = typeof ctx.get === 'function' ? ctx.get('userQuestionPanels') as {
-      reveal(id: string, callId: string): boolean
-    } | undefined : undefined
     return { hooks: { outputPreferences: controller.store }, outputText,
-      ...(sessionId !== undefined && typeof questions?.reveal === 'function'
-        ? { revealQuestion: callId => questions.reveal(sessionId, callId) } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       // Newer Chat owners keep this face on the native Assistant registration. A shadow
       // owns its own registration, so bind the public service to this session too.
@@ -174,7 +169,7 @@ export function apply(ctx: Context): void {
   ])
   // Wait for the host's read_image gallery contract before replacing its row.
   ctx.slots.inject('tool.call.images', () => ctx.slots.register({
-    name: TOOL_SLOT, key: 'read_image', priority: -10, locale: NS,
+    name: TOOL_SLOT, key: 'read_image', priority: -10, locale: NS, inject: injectOutput,
   }, ReadImageRow))
   // The settings page never touches native output, so it keeps its own independent declaration.
   ctx.slots.inject(SETTINGS_SLOT, () => ctx.slots.register({
