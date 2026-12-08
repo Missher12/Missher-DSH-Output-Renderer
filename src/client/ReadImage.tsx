@@ -1,19 +1,15 @@
 import { useId, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { NS, type Translate } from './locales.ts'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
+import { SessionImageGallery } from './SessionImageGallery.tsx'
 import { imageCountLabel, readImageAttachments } from './read-image.ts'
 import type { OutputInjected } from './Assistant.tsx'
 import type { ToolViewOwner } from './websearch.ts'
 
 type Props = ToolViewOwner & PropsLocale<typeof NS> & InjectFace<Pick<OutputInjected, 'hooks'>> & { renderFactorySlot?: unknown }
-type Gallery = (name: 'conversation.images.content', props: {
-  images: readonly { attachment: ReturnType<typeof readImageAttachments>[number] }[]
-  loadImage: NonNullable<Props['loadImage']>
-  align: 'start'
-}, opts: { fallback: ReactNode }) => ReactNode
 
 // The transport envelope repeats facts already displayed by the gallery.
 const IMAGE_ENVELOPE = /^<path>[^\n]*<\/path>\n<type>image<\/type>\n<content>\n[\s\S]*\n<\/content>$/u
@@ -49,19 +45,9 @@ function ImageIcon() {
 type ImageProps = Omit<ToolViewOwner, 'useDisclosure'> & {
   t: Translate
   renderFactorySlot?: unknown
-  renderMessageImages?: (images: ReturnType<typeof readImageAttachments>) => ReactNode
+  renderMessageImages?: ChatNodeViewProps<'assistant-step'>['renderMessageImages']
   nativeDisclosure?: ReturnType<ToolViewOwner['useDisclosure']>
-}
-
-export function SessionImageGallery({ attachments, renderMessageImages, renderFactorySlot, loadImage, t }:
-  Pick<ImageProps, 'renderMessageImages' | 'renderFactorySlot' | 'loadImage' | 't'> & {
-    attachments: ReturnType<typeof readImageAttachments>
-  }) {
-  if (renderMessageImages) return renderMessageImages(attachments)
-  const fallback = <span className="dsh-output-image-detail">{t('imagesUnavailable')}</span>
-  if (typeof renderFactorySlot !== 'function' || typeof loadImage !== 'function') return fallback
-  return (renderFactorySlot as Gallery)('conversation.images.content',
-    { images: attachments.map(attachment => ({ attachment })), loadImage, align: 'start' }, { fallback })
+  cardMode?: 'expanded' | 'compact'
 }
 
 export function ReadImageRow({ useDisclosure, useOutputPreferences, ...props }: Props) {
@@ -72,7 +58,7 @@ export function ReadImageRow({ useDisclosure, useOutputPreferences, ...props }: 
 
 /** Use the session-authorized gallery and keep the local expand choice with the call. */
 export function ImageActivity({ phase, block, loadImage, openFile, inspect, nativeDisclosure,
-  renderFactorySlot, renderMessageImages, t }: ImageProps) {
+  renderFactorySlot, renderMessageImages, t, cardMode }: ImageProps) {
   const bodyId = useId()
   const [chosen, setChosen] = useState<boolean>()
   const timeline = nativeDisclosure === undefined
@@ -81,6 +67,8 @@ export function ImageActivity({ phase, block, loadImage, openFile, inspect, nati
   const stopped = settled && (block.error?.code === 'interrupted' || meta?.stopped === true)
   const failed = settled && block.isError === true
   const attachments = useMemo(() => settled ? readImageAttachments(block) : [], [block, settled])
+  const mediaCard = timeline && cardMode !== undefined && (!settled || attachments.length > 0)
+  const compactImage = mediaCard && cardMode === 'compact'
   const expanded = nativeDisclosure?.expanded ?? chosen ?? attachments.length > 0
   const toggle = nativeDisclosure?.toggle ?? (() => setChosen(!expanded))
   const recordedPath = settled && typeof meta?.path === 'string' && isAbsoluteWorkspacePath(meta.path) ? meta.path : undefined
@@ -99,9 +87,10 @@ export function ImageActivity({ phase, block, loadImage, openFile, inspect, nati
     {!timeline && name && <span className="dsh-output-image-name" title={name}>{name}</span>}
   </>
   const content = <div className="dsh-output-image-body">
-    {attachments.length > 0 && <div className="dsh-output-image-gallery">
-      <SessionImageGallery attachments={attachments} loadImage={loadImage} renderFactorySlot={renderFactorySlot}
-        renderMessageImages={renderMessageImages} t={t} />
+    {attachments.length > 0 && <div className="dsh-output-image-gallery"
+      data-output-media-preview={mediaCard || undefined} data-output-compact-preview={compactImage || undefined}>
+      <SessionImageGallery images={attachments.map(attachment => ({ attachment }))} loadImage={loadImage} renderFactorySlot={renderFactorySlot}
+        renderMessageImages={renderMessageImages} fallback={<span className="dsh-output-image-detail">{t('imagesUnavailable')}</span>} />
     </div>}
     {detail && <div className="dsh-output-image-detail">{detail}</div>}
     {!timeline && (source || inspect) && <div className="dsh-output-image-actions">
@@ -110,6 +99,7 @@ export function ImageActivity({ phase, block, loadImage, openFile, inspect, nati
     </div>}
   </div>
   return <div className="dsh-output-image-read" data-output-timeline-image={timeline || undefined} data-tool="read_image"
+    data-output-media-card={mediaCard || undefined} data-output-media-compact={compactImage || undefined}
     data-state={stopped ? 'stopped' : failed ? 'error' : settled ? 'ok' : phase === 'preparing' ? 'preparing' : 'running'}>
     {hasDetails ? <button className="dsh-output-image-caption" type="button" title={name} aria-controls={bodyId}
       aria-expanded={expanded} onClick={toggle}>

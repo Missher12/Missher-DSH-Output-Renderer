@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest'
-import { DEFAULTS, PACKAGE_ID } from '../src/preferences.ts'
+import { DEFAULTS, LAYOUTS, PACKAGE_ID } from '../src/preferences.ts'
 import { apply } from '../src/client/index.ts'
 import type { OutputInjected } from '../src/client/Assistant.tsx'
 
@@ -186,6 +186,30 @@ test('the marker follows the accepted layout for as long as the seat is live', (
   expect(document.documentElement.getAttribute(MARKER)).toBe('reader')
   created.sync({ value: { ...DEFAULTS, layout: 'cards' } })
   expect(document.documentElement.getAttribute(MARKER)).toBe('cards')
+})
+
+test('plugin removal restores the native marker across every layout and declaration order', () => {
+  const chat = 'conversation.chat.node'
+  const settings = 'settings.section'
+  const search = 'tool.call.toolview'
+  const images = 'tool.call.images'
+  for (const order of [[chat, settings, search, images], [settings, images, search, chat], [images, search, chat, settings]]) {
+    for (const layout of LAYOUTS) for (const previous of [null, 'previous-owner']) {
+      if (previous !== null) document.documentElement.setAttribute(MARKER, previous)
+      const created = boot()
+      created.sync({ value: { ...DEFAULTS, layout } })
+      let chatActive = false
+      for (const seat of order) {
+        created.declare(seat)
+        chatActive ||= seat === chat
+        expect(document.documentElement.getAttribute(MARKER)).toBe(chatActive ? layout : previous)
+      }
+      created.dispose()
+      expect(document.documentElement.getAttribute(MARKER)).toBe(previous)
+      expect(document.head.querySelectorAll(CSS)).toHaveLength(0)
+      document.documentElement.removeAttribute(MARKER)
+    }
+  }
 })
 
 test('the assistant shadow binds the public deliverables service to its own session', () => {

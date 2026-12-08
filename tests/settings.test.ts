@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import { DEFAULTS, preferences, type Preferences } from '../src/preferences.ts'
+import { DEFAULTS, DENSITIES, LAYOUTS, LEGACY_LAYOUTS, MOTIONS, SEARCH_SOURCES, SUMMARY_MODES, TEXT_SIZES,
+  preferences, type Preferences } from '../src/preferences.ts'
 import { createPreferences } from '../src/client/settings.ts'
 import { Config } from '../src/index.ts'
 
@@ -198,4 +199,38 @@ test('a declared host mode keeps writing while the flag stays writable', async (
   await control.set('layout', 'cards')
   expect(host.writes).toEqual([['layout', 'cards']])
   control.dispose()
+})
+
+test('every valid preference combination round-trips and legacy layouts keep all other fields', () => {
+  for (const layout of [...LAYOUTS, ...LEGACY_LAYOUTS]) {
+    for (const motion of MOTIONS) for (const density of DENSITIES) for (const textSize of TEXT_SIZES) {
+      for (const searchSources of SEARCH_SOURCES) for (const summaryMode of SUMMARY_MODES) {
+        const input = Object.freeze({ layout, motion, density, textSize, searchSources, summaryMode })
+        const expected = { ...input, layout: LAYOUTS.some(value => value === layout) ? layout : 'reader' }
+        expect(preferences(input)).toEqual(expected)
+        expect(preferences(preferences(input))).toEqual(expected)
+        expect(Config(input).layout.get()).toBe(layout)
+      }
+    }
+  }
+})
+
+test('write admission and rollback follow the host snapshot across both settings contracts', async () => {
+  for (const mode of ['host', 'memory', legacyMode('unknown'), undefined] as const) {
+    for (const status of ['loading', 'unavailable', 'ready'] as const) {
+      for (const writable of [false, true]) for (const accepted of [false, true]) {
+        const host = mode === undefined ? newerForm(accepted, { status, writable }) : form(accepted, { status, writable, mode })
+        const control = createPreferences(host.api)
+        const allowed = writable && status === 'ready' && (mode === undefined || mode === 'host')
+        await control.set('layout', 'cards')
+        expect(host.writes).toHaveLength(Number(allowed))
+        expect(control.store.getSnapshot()).toMatchObject({
+          error: allowed && !accepted, saving: false, value: { layout: allowed && accepted ? 'cards' : 'reader' },
+        })
+        control.dispose()
+        await control.set('layout', 'checklist')
+        expect(host.writes).toHaveLength(Number(allowed))
+      }
+    }
+  }
 })

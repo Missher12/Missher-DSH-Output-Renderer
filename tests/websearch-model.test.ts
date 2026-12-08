@@ -3,6 +3,28 @@ import { readWebSearch, type WebSearchBlock } from '../src/client/websearch.ts'
 
 const url = 'https://react.dev/reference/react/use'
 
+test('only parsed HTTP(S) sources can become links across input orders and statuses', () => {
+  const accepted = ['http://example.com/a', 'https://example.org/b', '  HtTpS://example.net  ']
+  const rejected = ['about:blank', 'file:///tmp/example', '/local', 'data:text/plain,test', 'ftp://example.net', 'https:']
+  const urls = [...accepted, ...rejected]
+  for (let rotation = 0; rotation < urls.length; rotation++) {
+    const order = [...urls.slice(rotation), ...urls.slice(0, rotation)]
+    const sources = order.map((url, index) => ({ url, title: `  标题 ${index}  ` }))
+    for (const truncated of [false, true]) {
+      const input = { sources, truncated }
+      const model = readWebSearch('result', result({ meta: input }))
+      expect(model.sources.map(source => source.url)).toEqual(order)
+      expect(model.sources.map(source => source.href)).toEqual(order.map(url => accepted.includes(url) ? url : undefined))
+      expect(model.sources.map(source => source.title)).toEqual(sources.map(source => source.title.trim()))
+      expect(model.truncated).toBe(truncated)
+      expect(readWebSearch('result', result({ meta: input, isError: true })).sources).toEqual([])
+      for (const phase of ['preparing', 'start'] as const) {
+        expect(readWebSearch(phase, result({ meta: input })).sources).toEqual([])
+      }
+    }
+  }
+})
+
 function result(overrides: Partial<WebSearchBlock> = {}): WebSearchBlock {
   return {
     kind: 'tool-result',

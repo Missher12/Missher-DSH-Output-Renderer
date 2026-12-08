@@ -2,6 +2,40 @@ import { expect, test } from 'vitest'
 import type { ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { zh } from '../src/client/locales.ts'
 import { activeTimelineTitle, projectTimeline } from '../src/client/stage-summary.ts'
+import { readBrowserReceipt } from '../src/client/browser-receipt.ts'
+import { readImageAttachments } from '../src/client/read-image.ts'
+
+test('receipt scanning is anchored to complete bounded lines and selects the latest valid preview', () => {
+  for (const lineBreak of ['\n', '\r\n']) {
+    for (const tail of ['', lineBreak]) {
+      for (const pad of [0, 3910, 4500]) {
+        const first = 'DSH_BROWSER {"preview":"/tmp/first.png"}'
+        const last = 'DSH_BROWSER ' + ' '.repeat(pad) + '{"preview":"/tmp/last.png"}'
+        const output = [first, 'prefix DSH_BROWSER {"preview":"/tmp/imitation.png"}',
+          'DSH_BROWSER {"preview":"./relative.png"}', 'DSH_BROWSER {', last].join(lineBreak) + tail
+        expect(readBrowserReceipt(output, 'ego-browser nodejs')).toEqual({
+          preview: last.length > 4096 ? '/tmp/first.png' : '/tmp/last.png',
+        })
+      }
+    }
+  }
+})
+
+test('preview attachments require committed images and a non-failed call in every combination', () => {
+  const valid = { attachmentId: 'ok', mediaType: 'image/png', width: 10, height: 10, bytes: 80 }
+  for (const type of ['image', 'text', undefined]) {
+    for (const attachment of [valid, { ...valid, width: 0 }, { ...valid, bytes: -1 },
+      { ...valid, mediaType: 'text/plain' }, { ...valid, attachmentId: '' }, null]) {
+      for (const isError of [false, true]) for (const interrupted of [false, true]) for (const stopped of [false, true]) {
+        const parts = [{ type, attachment }, { type: 'text', attachment: valid }]
+        const result = { isError, error: interrupted ? { code: 'interrupted' } : undefined, meta: { stopped },
+          content: parts }
+        const allowed = !isError && !interrupted && !stopped && type === 'image' && attachment === valid
+        expect(readImageAttachments(result)).toEqual(allowed ? [valid] : [])
+      }
+    }
+  }
+})
 
 const screenshot = '/tmp/ego-browser-shot.png'
 const latest = '/tmp/ego-browser-latest.png'

@@ -5,6 +5,7 @@ import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { OutputInjected } from './Assistant.tsx'
 import type { PreferencesController } from './settings.ts'
 import { LAYOUTS, MOTIONS, DENSITIES, TEXT_SIZES, SEARCH_SOURCES } from '../preferences.ts'
+import type { Preferences } from '../preferences.ts'
 import { StreamMarkdown } from './stream.tsx'
 import { StepLabel } from './StepLabel.tsx'
 import { useThinkingOpen } from './Thinking.tsx'
@@ -54,6 +55,14 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
   const statusKey = state.status === 'loading' ? 'loading'
     : state.status === 'unavailable' || !state.writable ? 'unavailable'
       : state.error ? 'failed' : state.saving ? 'saving' : 'saved'
+  const choices = <Key extends 'searchSources' | 'density' | 'textSize'>(field: Key, values: readonly Preferences[Key][]) =>
+    <div className="dsh-output-field" role="group" aria-label={t(field)}>
+      <span>{t(field)}</span>
+      <div className="dsh-output-controls">
+        {values.map(value => <Button key={value} variant="outline" size="sm" disabled={disabled}
+          aria-pressed={state.value[field] === value} onClick={() => { void setPreference(field, value) }}>{t(value)}</Button>)}
+      </div>
+    </div>
   return <div className="dsh-output-settings">
     <div className="dsh-output-settings-header">
       <h2>{t('section')}</h2>
@@ -75,28 +84,10 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
       </div>
     </fieldset>
     <div className="dsh-output-fields">
-      {concise && <div className="dsh-output-field" role="group" aria-label={t('searchSources')}>
-        <span>{t('searchSources')}</span>
-        <div className="dsh-output-controls">
-          {SEARCH_SOURCES.map(mode => <Button key={mode} variant="outline" size="sm" disabled={disabled}
-            aria-pressed={state.value.searchSources === mode} onClick={() => { void setPreference('searchSources', mode) }}>{t(mode)}</Button>)}
-        </div>
-      </div>}
+      {concise && choices('searchSources', SEARCH_SOURCES)}
       <div className="dsh-output-field"><div><span>{t('thinking')}</span><p className="dsh-output-description">{t(concise ? 'thinkingHintConcise' : 'thinkingHint')}</p></div><Tag tone="neutral">{t(concise ? 'collapsedDefault' : 'alwaysOpen')}</Tag></div>
-      <div className="dsh-output-field" role="group" aria-label={t('density')}>
-        <span>{t('density')}</span>
-        <div className="dsh-output-controls">
-          {DENSITIES.map(density => <Button key={density} variant="outline" size="sm" disabled={disabled}
-            aria-pressed={state.value.density === density} onClick={() => { void setPreference('density', density) }}>{t(density)}</Button>)}
-        </div>
-      </div>
-      <div className="dsh-output-field" role="group" aria-label={t('textSize')}>
-        <span>{t('textSize')}</span>
-        <div className="dsh-output-controls">
-          {TEXT_SIZES.map(size => <Button key={size} variant="outline" size="sm" disabled={disabled}
-            aria-pressed={state.value.textSize === size} onClick={() => { void setPreference('textSize', size) }}>{t(size)}</Button>)}
-        </div>
-      </div>
+      {choices('density', DENSITIES)}
+      {choices('textSize', TEXT_SIZES)}
     </div>
     <fieldset disabled={disabled}><legend>{t('motion')}</legend>
       <div className="dsh-output-motions">
@@ -127,11 +118,11 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
             <div className="dsh-output-timeline-entries">
               <p className="dsh-output-summary">{t('noteConcise')}</p>
               <TimelineDisclosure className="dsh-output-activity-group" caption={t('webSearchDone')}>
-                <div className="dsh-output-activity-details">
+                {() => <div className="dsh-output-activity-details">
                   <WebSearchRow t={t} useOutputPreferences={useOutputPreferences} callId="preview-search" toolName="web_search" phase="result"
                     block={{ kind: 'tool-result', name: 'web_search', call: { name: 'web_search', argsRaw: JSON.stringify({ query: t('section') }) },
                       meta: { truncated: false, sources: [{ url: 'https://github.com/Missher12/Missher-DSH-Output-Renderer', title: 'DSH Output Renderer' }] } }} />
-                </div>
+                </div>}
               </TimelineDisclosure>
               <p className="dsh-output-summary">{t('summaryPreviewFollowUp')}</p>
             </div>

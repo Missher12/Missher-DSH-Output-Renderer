@@ -77,8 +77,11 @@ export class FrameText {
     const start = appended ? this.openStart : 0
     if (appended) { while ((this.boundaries.at(-1) ?? 0) > start) this.boundaries.pop() }
     else this.boundaries = []
+    const tail = text.charCodeAt(text.length - 1)
+    // An incomplete UTF-16 pair may join the previous grapheme once its low surrogate arrives.
+    const suffix = tail >= 0xd800 && tail <= 0xdbff ? text.slice(start, -1) : text.slice(start)
     let last = start
-    for (const part of this.segmenter.segment(text.slice(start))) {
+    for (const part of this.segmenter.segment(suffix)) {
       last = start + part.index
       this.boundaries.push(last + part.segment.length)
     }
@@ -116,8 +119,8 @@ export class FrameText {
       else high = mid
     }
     const end = Math.min(available, this.boundaries[low] ?? available)
-    this.emit(this.target.slice(0, end))
     if (end < available) this.frame = this.clock.request(this.tick)
     else { this.lastTime = undefined; this.debtStart = undefined }
+    this.emit(this.target.slice(0, end))
   }
 }

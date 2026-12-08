@@ -159,8 +159,9 @@ function readSources(value: unknown): WebSearchSource[] | undefined {
 
 function readSource(url: string, title: string | undefined, snippet: string | undefined,
   publishedAt: string | undefined): WebSearchSource {
-  const href = safeHttpUrl(url)
-  const domain = domainOf(url)
+  const parsed = parseURL(url)
+  const href = parsed?.protocol === 'http:' || parsed?.protocol === 'https:' ? url : undefined
+  const domain = parsed?.hostname.replace(/^www\./iu, '') ?? ''
   const letter = firstCharacter(domain || title || url)
   return {
     url,
@@ -175,10 +176,7 @@ function readSource(url: string, title: string | undefined, snippet: string | un
 }
 
 function optionalText(value: unknown): string | undefined {
-  if (value === undefined) return undefined
-  if (typeof value !== 'string') return undefined
-  const text = value.trim()
-  return text === '' ? undefined : text
+  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function readError(block: WebSearchBlock): string | undefined {
@@ -207,23 +205,14 @@ function flattenContent(content: readonly unknown[] | undefined): string {
   return output
 }
 
-/** Accept only an external URL the Browser can open without a script or local-file capability. */
-function safeHttpUrl(value: string): string | undefined {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? value : undefined
-  } catch (_error) { return undefined }
-}
-
-function domainOf(value: string): string {
-  try {
-    return new URL(value).hostname.replace(/^www\./iu, '')
-  } catch (_error) { return '' }
+function parseURL(value: string): URL | undefined {
+  try { return new URL(value) }
+  catch { return undefined }
 }
 
 function firstCharacter(value: string): string {
-  const first = Array.from(value.trim())[0]
-  return first === undefined ? '?' : first.toUpperCase()
+  const codePoint = value.trim().codePointAt(0)
+  return codePoint === undefined ? '?' : String.fromCodePoint(codePoint).toUpperCase()
 }
 
 function hueOf(value: string): number {

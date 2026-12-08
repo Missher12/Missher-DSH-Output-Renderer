@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { expect, test, vi } from 'vitest'
 import { apply, Config } from '../src/index.ts'
-import { PROGRESS_TOOL } from '../src/progress-report.ts'
+import { PROGRESS_MESSAGE_LIMIT, PROGRESS_TOOL, progressReport } from '../src/progress-report.ts'
 
 type Tool = { name: string; execute(args: unknown, execution: unknown): Promise<unknown> }
 type EventListener = (session: object, event: unknown) => void
@@ -130,4 +130,56 @@ test('the prompt follows the live reply layout', () => {
   expect(render(agent)).toBe('')
   layout = cards.layout
   expect(render(agent)).toContain('public progress updates')
+})
+
+test('only distinct successful work results unlock another report before the time threshold', async () => {
+  type Outcome = 'new' | 'same' | 'error' | 'report'
+  const alphabet: Outcome[] = ['new', 'same', 'error', 'report']
+  vi.useFakeTimers()
+  const { context, tools, emit, dispose } = host()
+  apply(context, Config({ layout: 'cards' }))
+  const entry = tools.get(PROGRESS_TOOL)!
+  try {
+    for (const first of alphabet) for (const second of alphabet) for (const third of alphabet) {
+      for (const elapsed of [19_999, 20_000]) {
+        const session = { header: {} }
+        const submit = (callId: string) => entry.tool.execute({ message: '核对一个阶段的结果。' },
+          { agent: { session }, callId, signal: new AbortController().signal })
+        emit(session, { type: 'turn/start', data: { turn: 1 } })
+        expect(await submit('opening')).toHaveProperty('message')
+        const successful = new Set<string>()
+        for (const [position, outcome] of [first, second, third].entries()) {
+          const id = outcome === 'new' ? `work:${position}` : outcome === 'same' ? 'duplicate' : 'other:' + position
+          if (outcome === 'report') emit(session, { type: 'tool/call', data: { turn: 1, name: PROGRESS_TOOL, callId: id } })
+          emit(session, { type: 'tool/result', data: { turn: 1, message: { toolCallId: id, isError: outcome === 'error' } } })
+          if (outcome === 'new' || outcome === 'same') successful.add(id)
+        }
+        vi.advanceTimersByTime(elapsed)
+        const expected = successful.size >= 3 || successful.size > 0 && elapsed >= 20_000
+        expect('message' in (await submit('follow-up') as object)).toBe(expected)
+        emit(session, { type: 'turn/end', data: { turn: 1 } })
+        expect(await submit('closed')).not.toHaveProperty('message')
+        emit(session, { type: 'turn/start', data: { turn: 2 } })
+        expect(await submit('next-turn')).toHaveProperty('message')
+      }
+    }
+  } finally {
+    dispose()
+    vi.useRealTimers()
+  }
+})
+
+test('new and legacy progress shapes keep Markdown, punctuation and the same length limit', () => {
+  for (const [left, right, join] of [
+    ['已核对 **链接**', '接着查 `README.md`', '。'], ['已核对。', '继续验证。', ''],
+    ['Checked **links**', 'Review `README.md` next.', '. '], ['Checked links!', 'Review the sources.', ' '],
+  ] as const) {
+    const message = left + join + right
+    expect(progressReport({ finding: ' ' + left, next: right + ' ' })).toEqual({ message })
+    expect(progressReport({ message: ' ' + message + '\n' })).toEqual({ message })
+  }
+  for (const length of [0, 1, PROGRESS_MESSAGE_LIMIT - 1, PROGRESS_MESSAGE_LIMIT, PROGRESS_MESSAGE_LIMIT + 1]) {
+    const message = '字'.repeat(length)
+    expect(progressReport({ message })).toEqual(length > 0 && length <= PROGRESS_MESSAGE_LIMIT ? { message } : undefined)
+  }
 })

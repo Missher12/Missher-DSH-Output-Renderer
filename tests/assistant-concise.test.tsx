@@ -323,6 +323,51 @@ test('non-concise layouts never enter conclusion mode even with a final answer p
   expect(html).toContain('完整思考。')
 })
 
+test('viewed image cards stay in the same place after the elapsed-time timeline collapses', async () => {
+  const stylesheet = document.createElement('style')
+  stylesheet.textContent = styles
+  stylesheet.dataset.timelineTest = ''
+  document.head.append(stylesheet)
+  const openPreview = vi.fn()
+  const base = props({ blocks: [], renderMessageImages: () => <button data-variant="single" onClick={openPreview}>打开图片</button> })
+  const photo = { kind: 'tool-result', name: 'read_image', callId: 'photo', callTime: 200, time: 210, seq: 2,
+    content: [{ type: 'image', attachment: { attachmentId: 'preview', name: 'preview.png',
+      mediaType: 'image/png', width: 640, height: 360, bytes: 1024 } }],
+    isError: false, subCalls: [],
+  } as unknown as ToolResultNode
+  const failed = { ...photo, callId: 'failed', callTime: 230, time: 240, isError: true, content: [] }
+  const tools = createSnapshotStore<ToolChatData[]>([{ root: photo }, { root: failed }])
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { turnDataSource: (_turn: number, kind: string) => kind === 'tool-call' ? tools : empty } } as unknown as ChatSnapshot
+  const show = (closed: boolean) => <TurnProcess {...({
+    ...base, node: { ...base.node, kind: 'turn-process', data: process(2), location: { kind: 'turn', turn: {
+      ...base.node.location.turn, status: closed ? 'closed' : 'open', start: { time: 100 },
+      end: closed ? { time: 2500, data: { reason: { kind: 'completed' } } } : undefined,
+    } } }, useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat), t: () => '秒',
+  } as ComponentProps<typeof TurnProcess>)} />
+
+  await render(show(false))
+  const card = mount.querySelector<HTMLElement>('[data-output-entry="image"] [data-output-media-card]')!
+  const thumbnail = card.querySelector<HTMLButtonElement>('.dsh-output-image-gallery button')!
+  expect(card.hasAttribute('data-output-media-compact')).toBe(false)
+  expect(getComputedStyle(thumbnail).maxInlineSize).toBe('100%')
+  thumbnail.focus()
+
+  await render(show(true))
+  const elapsed = mount.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
+  expect(elapsed.getAttribute('aria-expanded')).toBe('false')
+  expect(mount.querySelectorAll('[data-output-entry="image"]')).toHaveLength(1)
+  expect(card.hasAttribute('data-output-media-compact')).toBe(true)
+  expect(card.closest('[inert]')).toBeNull()
+  expect(document.activeElement).toBe(thumbnail)
+  await act(async () => thumbnail.click())
+  expect(openPreview).toHaveBeenCalledOnce()
+
+  await act(async () => elapsed.click())
+  expect(mount.querySelectorAll('[data-output-entry="image"]')).toHaveLength(2)
+  expect(mount.querySelector('[data-output-entry="image"] [data-output-media-card]')).toBe(card)
+})
+
 test('one timeline follows the live indicator and reopens with the same entries and a separate system disclosure', async () => {
   const stylesheet = document.createElement('style')
   stylesheet.textContent = styles

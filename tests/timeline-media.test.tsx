@@ -30,7 +30,7 @@ test('the live browser card becomes the same compact card when the surrounding p
   expect(card?.getAttribute('data-output-browser-state')).toBe('running')
   expect(view.getByText('正在使用 Ego Browser')).toBeTruthy()
   thumbnail.focus()
-  view.rerender(<TurnStageSummaries {...props} closed browserOnly
+  view.rerender(<TurnStageSummaries {...props} closed mediaOnly
     timeline={{ entries: [note, { ...browser, state: 'finished', action: '已核对检测结果' }], system: [] }} />)
   expect(view.container.querySelector('article')).toBe(card)
   expect(card?.getAttribute('data-output-browser-state')).toBe('finished')
@@ -74,6 +74,25 @@ test('a valid image is expanded on arrival and the filename is only a tooltip', 
   expect(view.queryByRole('img')).toBeNull()
   expect(view.queryByText('打开源文件')).toBeNull()
   expect(view.queryByText('工具详情')).toBeNull()
+})
+
+test('a viewed image keeps its native thumbnail button in the compact timeline row', () => {
+  const attachment = { attachmentId: 'viewed-image', mediaType: 'image/png', width: 640, height: 360, bytes: 1024 }
+  const clickPreview = vi.fn()
+  const props = { callId: 'read-compact', toolName: 'read_image', phase: 'result' as const, t,
+    block: { content: [{ type: 'image', attachment }] },
+    loadImage: vi.fn(async () => 'blob:image'),
+    renderFactorySlot: () => <button onClick={clickPreview}><img src="/image.png" alt="查看原图" /></button>,
+  }
+  const view = render(<ImageActivity {...props} cardMode="expanded" />)
+  const thumbnail = view.getByRole('button', { name: '查看原图' })
+  expect(thumbnail.closest('[data-output-compact-preview]')).toBeNull()
+  view.rerender(<ImageActivity {...props} cardMode="compact" />)
+  expect(thumbnail.closest('[data-output-compact-preview]')).not.toBeNull()
+  expect(view.getByRole('button', { name: '查看原图' })).toBe(thumbnail)
+  expect(view.container.querySelector('.dsh-output-image-caption')?.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(thumbnail)
+  expect(clickPreview).toHaveBeenCalledOnce()
 })
 
 test('reports pass Markdown syntax and the recorded finding + next format to the compact host renderer', () => {

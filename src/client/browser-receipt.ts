@@ -27,13 +27,20 @@ type BrowserReceipt = { preview?: string; finished?: true; summary?: string }
 export function readBrowserReceipt(output: string, command: string): BrowserReceipt {
   const receipt: BrowserReceipt = {}
   if (/^\s*await\s+[$\w]+\.finish\s*\(/mu.test(command)) receipt.finished = true
-  for (const line of output.split(/\r?\n/u)) {
+  let cursor = 0
+  for (;;) {
     // Ego Browser relays the script's console output through stderr.
-    if (line.length > 4096 || !line.startsWith(BROWSER_RECEIPT_PREFIX)) continue
+    const start = output.indexOf(BROWSER_RECEIPT_PREFIX, cursor)
+    if (start === -1) break
+    cursor = start + BROWSER_RECEIPT_PREFIX.length
+    if (start > 0 && output[start - 1] !== '\n') continue
+    const newline = output.indexOf('\n', cursor)
+    const end = newline === -1 ? output.length : newline - Number(output[newline - 1] === '\r')
+    if (end - start > 4096) continue
     try {
       const value: {
         preview?: unknown; finished?: unknown; summary?: unknown
-      } | null = JSON.parse(line.slice(BROWSER_RECEIPT_PREFIX.length))
+      } | null = JSON.parse(output.slice(cursor, end))
       const path = value?.preview
       if (isScreenshotPath(path)) receipt.preview = path
       if (value?.finished === true) {

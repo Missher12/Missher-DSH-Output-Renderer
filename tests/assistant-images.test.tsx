@@ -125,3 +125,28 @@ test('one image block renders one group without consuming the text block that fo
   expect(html).toContain('data-gallery="1"')
   expect(html).toContain('图片之后的正文。')
 })
+
+test('every image run uses the available host gallery without crossing text boundaries', () => {
+  for (const closure of [false, true]) for (const factory of [false, true]) for (const loader of [false, true]) {
+    const seen: number[] = []
+    const gallery = ({ images }: { images: readonly unknown[] }) => { seen.push(images.length); return <i data-gallery /> }
+    for (let mask = 0; mask < 16; mask++) {
+      seen.length = 0
+      const blocks = Array.from({ length: 4 }, (_, index) => mask & (1 << index)
+        ? group[0]! : { kind: 'text' as const, text: `文字${index}` })
+      const expected: number[] = []
+      for (const [index, block] of blocks.entries()) {
+        if (block.kind !== 'image') continue
+        if (blocks[index - 1]?.kind === 'image') expected[expected.length - 1]!++
+        else expected.push(1)
+      }
+      const seat = { renderMessageImages: closure ? gallery : undefined, loadImage: loader ? unused : undefined,
+        renderFactorySlot: factory ? (_: string, data: { images: readonly unknown[] }) => gallery(data) : undefined }
+      const html = renderToStaticMarkup(<Assistant {...props(seat, blocks)} groupPart="response" />)
+      const available = closure || factory && loader
+      expect(seen).toEqual(available ? expected : [])
+      expect(html.includes(zh.imagesUnavailable)).toBe(expected.length > 0 && !available)
+      for (const block of blocks) if (block.kind === 'text') expect(html).toContain(block.text)
+    }
+  }
+})

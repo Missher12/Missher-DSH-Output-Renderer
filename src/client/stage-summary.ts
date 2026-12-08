@@ -26,6 +26,11 @@ export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: st
 export type Timeline = { entries: TimelineEntry[]; system: SystemEntry[] }
 export type ActivityTitle = { text: string; icon: ActivityFamily; groupId?: string }
 
+export function keepInCollapsedTimeline(entry: TimelineEntry): boolean {
+  return entry.kind === 'browser'
+    || entry.kind === 'image' && 'kind' in entry.call && readImageAttachments(entry.call).length > 0
+}
+
 export function publicProgress(assistant: AssistantChatData | undefined): string | undefined {
   const text = assistant?.blocks.flatMap(block => block.kind === 'text' && block.text.trim() ? [block.text.trim()] : [])
     .join('\n\n')
@@ -184,6 +189,24 @@ export function beforeNativeInteraction(nodes: ChatNodeStore, keys: readonly str
 
 type TimelineEvent = { time: number; seq: number; entry: Exclude<TimelineEntry, { kind: 'group' }> | ToolCallBlock }
 
+type AssistantEntry = Extract<TimelineEntry, { kind: 'note' | 'response' }>
+
+function assistantEntry(assistant: AssistantChatData, closingStep: number | null, liveTail: boolean): AssistantEntry | undefined {
+  if (assistant.step === closingStep) return
+  const id = `step:${assistant.step}`
+  const text = publicProgress(assistant)
+  const rich = assistant.blocks.some(block => block.kind !== 'text' && block.kind !== 'reasoning' && block.kind !== 'tool-call')
+  if (rich || liveTail && text && !assistant.blocks.some(block => block.kind === 'tool-call')) {
+    return { kind: 'response', id, assistant }
+  }
+  if (text) return { kind: 'note', id, text, running: assistant.status === 'running' }
+}
+
+function thinkingEntry(assistant: AssistantChatData): SystemEntry | undefined {
+  const reasoning = assistant.blocks.flatMap(block => block.kind === 'reasoning' && block.text.trim() ? [block.text] : [])
+  if (reasoning.length) return { id: `step:${assistant.step}`, label: 'thinking', text: reasoning.join('\n\n') }
+}
+
 function addTool(events: TimelineEvent[], call: ToolCallBlock) {
   if (containsQuestion(call)) return
   const result = 'kind' in call
@@ -215,16 +238,10 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
     } })
   }
   for (const assistant of assistants) {
-    const id = `step:${assistant.step}`
-    const reasoning = assistant.blocks.flatMap(block => block.kind === 'reasoning' && block.text.trim() ? [block.text] : [])
-    if (reasoning.length) system.push({ time: assistant.time, entry: { id, label: 'thinking', text: reasoning.join('\n\n') } })
-    if (assistant.step === closingStep) continue
-    const text = publicProgress(assistant)
-    const rich = assistant.blocks.some(block => block.kind !== 'text' && block.kind !== 'reasoning' && block.kind !== 'tool-call')
-    const ongoingReply = live && assistant === assistants.at(-1) && !assistant.blocks.some(block => block.kind === 'tool-call')
-    const position = { time: assistant.time, seq: assistant.finalNode?.seq ?? -1 }
-    if (rich || ongoingReply && text) events.push({ ...position, entry: { kind: 'response', id, assistant } })
-    else if (text) events.push({ ...position, entry: { kind: 'note', id, text, running: assistant.status === 'running' } })
+    const reasoning = thinkingEntry(assistant)
+    if (reasoning) system.push({ time: assistant.time, entry: reasoning })
+    const entry = assistantEntry(assistant, closingStep, live && assistant === assistants.at(-1))
+    if (entry) events.push({ time: assistant.time, seq: assistant.finalNode?.seq ?? -1, entry })
   }
   for (const { root } of tools) addTool(events, root)
   for (const { current } of retries) {
@@ -290,6 +307,65 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
   }
   if (browser?.state === 'running' && (!live || browserEnd)) browser.state = browserEnd ?? 'finished'
   return { entries, system: system.sort((a, b) => a.time - b.time).map(({ entry }) => entry) }
+}
+
+function settledToolTree(call: ToolCallBlock): boolean {
+  return 'kind' in call && (call.subCalls?.every(settledToolTree) ?? true)
+}
+
+function replaceRow<Row>(rows: Row[], index: number, row: Row | undefined): Row[] {
+  if (row === undefined || rows[index] === row) return rows
+  const next = rows.slice()
+  next[index] = row
+  return next
+}
+
+/**
+ * Host snapshots replace changed data objects. When only the last step's content changes, a row
+ * at the same sort position can be replaced without regrouping tools or re-reading their results.
+ * Preparing/started tools may carry mutable arguments, so their turns always use the full pass.
+ */
+export function createTimelineProjector(): typeof projectTimeline {
+  type Inputs = Parameters<typeof projectTimeline>
+  let cache: { input: Inputs; timeline: Timeline; outputIndex: number; thinkingIndex: number } | undefined
+  return (...input) => {
+    const [tools, assistants, contexts, retries, closingStep, live, browserEnd] = input
+    const tail = assistants.at(-1)
+    if (live && tail && cache) {
+      const [oldTools, oldSteps, oldContexts, oldRetries, oldClosingStep, , oldBrowserEnd] = cache.input
+      const oldTail = oldSteps.at(-1)
+      if (tools === oldTools && contexts === oldContexts && retries === oldRetries
+        && closingStep === oldClosingStep && browserEnd === oldBrowserEnd
+        && tail.step === oldTail?.step && tail.time === oldTail.time && tail.finalNode?.seq === oldTail.finalNode?.seq
+        && assistants.length === oldSteps.length
+        && assistants.every((step, index) => index === assistants.length - 1 || step === oldSteps[index])) {
+        const { outputIndex, thinkingIndex, timeline } = cache
+        let output = assistantEntry(tail, closingStep, true)
+        let thinking = thinkingEntry(tail)
+        if (Boolean(output) === (outputIndex >= 0) && Boolean(thinking) === (thinkingIndex >= 0)) {
+          const oldOutput = timeline.entries[outputIndex]
+          const oldThinking = timeline.system[thinkingIndex]
+          if (output?.kind === 'note' && oldOutput?.kind === 'note'
+            && output.text === oldOutput.text && output.running === oldOutput.running) output = oldOutput
+          if (thinking?.text === oldThinking?.text) thinking = oldThinking
+          cache.input = input
+          return cache.timeline = {
+            entries: replaceRow(timeline.entries, outputIndex, output),
+            system: replaceRow(timeline.system, thinkingIndex, thinking),
+          }
+        }
+      }
+    }
+    const timeline = projectTimeline(...input)
+    cache = undefined
+    if (live && tail && tools.every(({ root }) => settledToolTree(root))
+      && assistants.every((step, index) => index === assistants.length - 1 || step.step !== tail.step)) {
+      const id = `step:${tail.step}`
+      cache = { input, timeline, outputIndex: timeline.entries.findIndex(entry => entry.id === id),
+        thinkingIndex: timeline.system.findIndex(entry => entry.id === id) }
+    }
+    return timeline
+  }
 }
 
 function reasoningTitle(assistant: AssistantChatData | undefined): string | undefined {

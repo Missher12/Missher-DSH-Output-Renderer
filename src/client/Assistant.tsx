@@ -1,5 +1,5 @@
 /** Replace only the public assistant-step seat; all other native seats remain. */
-import { Fragment, memo, useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -10,6 +10,7 @@ import type { PreferencesController } from './settings.ts'
 import type { Translate } from './locales.ts'
 import { StreamMarkdown } from './stream.tsx'
 import { StepLabel } from './StepLabel.tsx'
+import { SessionImageGallery } from './SessionImageGallery.tsx'
 import { ThinkingDisclosure, useThinkingOpen, type ThinkingStatus } from './Thinking.tsx'
 import { turnAnswerStep } from './stage-summary.ts'
 
@@ -27,23 +28,6 @@ export interface OutputInjected {
   resolveFilePath?: (path: string) => string
 }
 type ChatProps = ChatNodeViewProps<'assistant-step'> & InjectFace<OutputInjected>
-/** Image group currency the running Chat owner hands down; identical in both supported hosts. */
-type ImageGroup = Parameters<ChatProps['renderMessageImages']>[0] extends { images: infer I } ? I : unknown
-/**
- * The one shared-gallery call this file needs. The host seat stays generic — it is typed for the
- * Factory names its own SDK registers, and the pinned rc.2 development SDK does not register
- * `conversation.images.content` at all. So this signature is never intersected into the registered
- * component's props: beside the host's own seat `Props` declares only an optional `unknown`
- * Factory seat, which accepts whatever signature either host actually hands out, and the runtime
- * probe narrows the local function here. That call also receives a `fallback`, because the host
- * answers an unregistered Factory name with `fallback ?? null` and an unregistered gallery must
- * never look like an answer that simply had no images.
- */
-type SharedGalleryCall = (
-  name: 'conversation.images.content',
-  props: { images: ImageGroup; loadImage: ChatProps['loadImage']; align: 'start' | 'end' },
-  options: { fallback: ReactNode },
-) => ReactNode
 type Props = Omit<ChatProps, 'fileMentions'> & {
   fileMentions?: FileMentions
   renderFactorySlot?: unknown
@@ -98,31 +82,6 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
     catch (_error) { return undefined }
     return fileMediaUrl(document.baseURI, path)
   } }), [])
-  /**
-   * Render one image group through whichever gallery the running host publishes.
-   * The rc.2 closure is preferred: it routes through the Chat owner's own
-   * `conversation.message.images` Slot, so replacing that Slot keeps working.
-   * Official alpha.5 dropped the closure and publishes the shared
-   * `conversation.images.content` Content Factory instead; calling the Factory
-   * deliberately bypasses Slot replacement and always reaches the host gallery.
-   * A host that publishes no gallery at all gets this note in place of the images —
-   * losing a picture silently would misrepresent the reply.
-   */
-  const imagesNote = <span className="dsh-output-stopped">{outputText('imagesUnavailable')}</span>
-  const renderImages = useMemo(() => {
-    if (typeof renderMessageImages === 'function') {
-      return (images: ImageGroup): ReactNode => renderMessageImages({ images, align: 'start' })
-    }
-    if (typeof renderFactorySlot === 'function' && typeof loadImage === 'function') {
-      // The seat is generic over the host's own Factory names, so the single call this file makes
-      // is narrowed locally through `unknown` rather than by narrowing the public props type.
-      const factory = renderFactorySlot as unknown as SharedGalleryCall
-      const load = loadImage
-      return (images: ImageGroup): ReactNode =>
-        factory('conversation.images.content', { images, loadImage: load, align: 'start' }, { fallback: imagesNote })
-    }
-    return undefined
-  }, [renderMessageImages, renderFactorySlot, loadImage, imagesNote])
   const reasoning: ReactNode[] = []
   const response: ReactNode[] = []
   for (let index = 0; index < data.blocks.length; index++) {
@@ -144,7 +103,9 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
         const next = data.blocks[++index]!
         if (next.kind === 'image') images.push({ attachment: next.attachment })
       }
-      response.push(<Fragment key={first}>{renderImages ? renderImages(images) : imagesNote}</Fragment>)
+      response.push(<SessionImageGallery key={first} images={images} renderMessageImages={renderMessageImages}
+        renderFactorySlot={renderFactorySlot} loadImage={loadImage}
+        fallback={<span className="dsh-output-stopped">{outputText('imagesUnavailable')}</span>} />)
     } else {
       response.push(<JsonBlock key={index} label={t('message.unknownBlock')} payload={block.block}
         truncatedLabel={total => t('json.truncated', { total })} />)
@@ -176,24 +137,17 @@ export const Assistant = memo(function Assistant({ node, groupPart, sessionId, u
   // reasoning output, not task or tool success.
   const thinkingStatus: ThinkingStatus = rowOwnsStop ? 'interrupted'
     : reasoningActive ? 'running' : 'settled'
+  const reasoningSection = reasoning.length > 0 && <section className="dsh-output-reasoning" aria-label={outputText('thinking')}>
+    {!concise && <div className="dsh-output-label">{outputText('thinking')}</div>}
+    <div data-reasoning-full>{reasoning}</div>
+  </section>
   return <div className={`dsh-output-assistant${checklistStep ? ' dsh-output-checklist-step' : ''}`} data-output-layout={layout} data-output-part={groupPart}
     data-output-density={density} data-output-text-size={textSize}
     data-output-both={reasoning.length > 0 && response.length > 0 || undefined} data-output-running={running || undefined}
     data-output-conclusion={conclusion || undefined} data-output-visible-answer={visibleAnswer || undefined}>
     {checklistStep && <StepLabel step={data.step} status={data.status} text={outputText} />}
-    {reasoning.length > 0 && (concise
-        // The row carries the interruption only when the reasoning itself stopped there; otherwise it
-        // names a finished process and the single stopped chip stays with the response seat.
-        ? <ThinkingDisclosure id={thinkingBodyId} status={thinkingStatus} text={outputText}
-            open={thinkingOpen} onToggle={toggleThinking}>
-            <section className="dsh-output-reasoning" aria-label={outputText('thinking')}>
-              <div data-reasoning-full>{reasoning}</div>
-            </section>
-          </ThinkingDisclosure>
-        : <section className="dsh-output-reasoning" aria-label={outputText('thinking')}>
-            <div className="dsh-output-label">{outputText('thinking')}</div>
-            <div data-reasoning-full>{reasoning}</div>
-          </section>)}
+    {concise && reasoningSection ? <ThinkingDisclosure id={thinkingBodyId} status={thinkingStatus} text={outputText}
+      open={thinkingOpen} onToggle={toggleThinking}>{reasoningSection}</ThinkingDisclosure> : reasoningSection}
     {response.length > 0 && <section className="dsh-output-answer" aria-label={outputText('answer')}>
       <div className="dsh-output-label dsh-output-answer-label">{outputText('answer')}</div>
       {response}

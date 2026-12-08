@@ -12,7 +12,7 @@ export function TimelineChevron() {
 }
 
 export function TimelineDisclosure({ caption, className, children }: {
-  caption: ReactNode; className?: string; children: ReactNode
+  caption: ReactNode; className?: string; children: () => ReactNode
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -22,6 +22,6 @@ export function TimelineDisclosure({ caption, className, children }: {
       setOpen(!open)
       setVisited(true)
     }}>{caption}<TimelineChevron /></button>
-    <TimelineBody id={id} open={open}>{visited && children}</TimelineBody>
+    <TimelineBody id={id} open={open}>{visited && children()}</TimelineBody>
   </div>
 }

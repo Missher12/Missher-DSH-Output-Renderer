@@ -143,3 +143,43 @@ describe('display frame scheduling', () => {
     expect(clock.callbacks.size).toBe(0)
   })
 })
+
+
+test('a smooth stream never publishes a prefix inside a grapheme when chunks split UTF-16', () => {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  for (const text of ['🇨🇳 🇦🇺', 'A👩🏽‍💻🇨🇳Z', '文字é\r\n끝', '👍🏽👍🏿', 'x\u{E0100}y']) {
+    const boundaries = new Set([...segmenter.segment(text)].map(part => part.index + part.segment.length))
+    for (let stride = 1; stride <= text.length; stride++) {
+      const { clock, output, stream } = fixture()
+      for (let end = stride; end < text.length + stride; end += stride) {
+        stream.update(text.slice(0, end), true, 'smooth')
+        for (let frame = 0; frame < 9; frame++) clock.advance(16.67)
+        expect(clock.callbacks.size, JSON.stringify({ text, stride, end })).toBe(0)
+      }
+      stream.update(text, false, 'smooth')
+      expect(output.at(-1)).toBe(text)
+      expect(output.every(value => text.startsWith(value) && boundaries.has(value.length)),
+        JSON.stringify({ text, stride, output })).toBe(true)
+    }
+  }
+})
+
+test('a synchronous subscriber can dispose or enqueue fresh text without leaking a frame', () => {
+  for (const operation of ['dispose', 'append', 'replace', 'flush'] as const) {
+    const clock = new Clock()
+    let first = true
+    const stream = new FrameText('', clock, () => {
+      if (!first) return
+      first = false
+      if (operation === 'dispose') stream.dispose()
+      if (operation === 'append') stream.update('sample text and more', true, 'smooth')
+      if (operation === 'replace') stream.update('replacement', true, 'smooth')
+      if (operation === 'flush') stream.flush()
+    })
+    stream.update('sample text', true, 'smooth')
+    clock.advance(16)
+    expect(clock.callbacks.size, operation).toBe(operation === 'append' ? 1 : 0)
+    for (let frame = 0; frame < 10; frame++) clock.advance(16)
+    expect(clock.callbacks.size).toBe(0)
+  }
+})

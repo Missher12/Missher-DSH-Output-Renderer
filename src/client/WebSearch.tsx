@@ -4,7 +4,7 @@ import type { CSSProperties, RefObject } from 'react'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SearchSources } from '../preferences.ts'
 import type { OutputInjected } from './Assistant.tsx'
-import type { Translate } from './locales.ts'
+import type { OutputKey, Translate } from './locales.ts'
 import { readWebSearch, type WebSearchModel, type WebSearchOwner, type WebSearchSource } from './websearch.ts'
 
 /** Props the keyed Tool slot supplies once this entry declares the Bundle locale. */
@@ -15,6 +15,10 @@ const CARD_LIMIT = 3
 const OUTPUT_RENDER_LIMIT = 4000
 
 type Status = 'preparing' | 'searching' | 'done' | 'empty' | 'error' | 'fallback'
+const statusLabels: Record<Exclude<Status, 'done'>, OutputKey> = {
+  preparing: 'webSearchPreparing', searching: 'webSearchSearching',
+  empty: 'webSearchEmpty', error: 'webSearchFailed', fallback: 'webSearchFallback',
+}
 
 /**
  * Take over only the root `web_search` view. A PTC child, an older host without
@@ -65,7 +69,7 @@ function SearchDisclosure({ phase, block, t, mode }: ToolProps & { mode: SearchS
     setExpanded(false)
   }
 
-  const label = mode !== null && status === 'done' ? t('webSearchDone') : statusLabel(model, t)
+  const label = status === 'done' ? completeLabel(model.sources.length, mode, t) : t(statusLabels[status])
   const stack = rich && model.sources.length > 0 ? model.sources.slice(0, 4) : []
   const extra = rich && model.sources.length > 4 ? model.sources.length - 4 : 0
   return <section className="dsh-output-websearch" data-websearch-status={status} data-websearch-phase={phase} data-concise={mode !== null || undefined}
@@ -124,15 +128,10 @@ function statusOf(model: WebSearchModel): Status {
   return model.sources.length === 0 ? 'empty' : 'done'
 }
 
-function statusLabel(model: WebSearchModel, t: ToolProps['t']): string {
-  if (model.isError) return t('webSearchFailed')
-  if (model.isChild) return t('webSearchFallback')
-  if (model.phase === 'preparing') return t('webSearchPreparing')
-  if (model.phase === 'start') return t('webSearchSearching')
-  if (!model.valid) return t('webSearchFallback')
-  if (model.sources.length === 0) return t('webSearchEmpty')
-  if (model.sources.length === 1) return t('webSearchSearchedOne')
-  return t('webSearchSearched').replace('{count}', String(model.sources.length))
+function completeLabel(count: number, mode: SearchSources | null, t: Translate): string {
+  if (mode !== null) return t('webSearchDone')
+  if (count === 1) return t('webSearchSearchedOne')
+  return t('webSearchSearched').replace('{count}', String(count))
 }
 
 function Card({ source, index, t }: { source: WebSearchSource; index: number; t: ToolProps['t'] }) {
