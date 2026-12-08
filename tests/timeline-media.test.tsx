@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { render, fireEvent } from '@testing-library/react'
+import { render, fireEvent, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ImageActivity } from '../src/client/ReadImage.tsx'
 import { ReportedProgress } from '../src/client/ReportedProgress.tsx'
@@ -93,6 +93,47 @@ test('a viewed image keeps its native thumbnail button in the compact timeline r
   expect(view.container.querySelector('.dsh-output-image-caption')?.getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(thumbnail)
   expect(clickPreview).toHaveBeenCalledOnce()
+})
+
+test('a folded image card keeps its caption centered by clipping the preview spacing', () => {
+  const attachment = { attachmentId: 'caption-image', mediaType: 'image/png', width: 640, height: 360, bytes: 1024 }
+  const view = render(<>
+    <style>{readFileSync('src/client/styles.css', 'utf8')}</style>
+    <ImageActivity callId="caption-image" toolName="read_image" phase="result" cardMode="expanded" t={t}
+      block={{ content: [{ type: 'image', attachment }] }}
+      loadImage={async () => 'blob:image'}
+      renderFactorySlot={() => <button><img src="/image.png" alt="原图" /></button>} />
+  </>)
+  const caption = within(view.container).getByRole('button', { name: '已查看 1 张图像' })
+  const card = caption.closest('[data-output-media-card]')!
+  const body = document.getElementById(caption.getAttribute('aria-controls')!)!
+  fireEvent.click(caption)
+  expect(caption.getAttribute('aria-expanded')).toBe('false')
+  expect(body.getAttribute('aria-hidden')).toBe('true')
+  expect(getComputedStyle(card).rowGap).toBe('0px')
+  expect(getComputedStyle(body.querySelector('.dsh-output-image-body')!).paddingBlockStart).toBe('8px')
+})
+
+test('expanded previews and compact tiles fit the native image inside one bounded row', () => {
+  const view = render(<>
+    <style>{readFileSync('src/client/styles.css', 'utf8')}</style>
+    <div data-output-media-preview>
+      <button data-variant="single" aria-label="大预览"><img alt="" /></button>
+    </div>
+    <div data-output-media-preview data-output-compact-preview>
+      <button data-variant="tile" aria-label="小缩略图"><img alt="" /></button>
+    </div>
+    <button data-variant="single" aria-label="原生图片"><img alt="" /></button>
+  </>)
+  for (const name of ['大预览', '小缩略图']) {
+    const frame = view.getByRole('button', { name })
+    expect(getComputedStyle(frame).gridTemplateRows).toBe('minmax(0, 1fr)')
+    const image = getComputedStyle(frame.querySelector('img')!)
+    expect(image.objectFit).toBe('contain')
+    expect(image.objectPosition).toBe('center')
+  }
+  const native = view.getByRole('button', { name: '原生图片' })
+  expect(getComputedStyle(native).gridTemplateRows).toBe('none')
 })
 
 test('reports pass Markdown syntax and the recorded finding + next format to the compact host renderer', () => {

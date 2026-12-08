@@ -275,6 +275,9 @@ button.dsh-output-image-caption:hover { background: var(--dsw-alias-bg-layer-2);
   font-weight: 550;
 }
 [data-output-media-card] .dsh-output-image-body { margin: 0; padding: 0; }
+/* Fold the space below the caption with the preview. A zero-height grid row still has a gap. */
+[data-output-timeline-image][data-output-media-card]:not([data-output-media-compact]) { row-gap: 0; }
+[data-output-media-card]:not([data-output-media-compact]) .dsh-output-image-body { padding-block-start: 8px; }
 [data-output-timeline-image][data-output-media-compact] {
   display: flex;
   align-items: center;
@@ -295,7 +298,6 @@ button.dsh-output-image-caption:hover { background: var(--dsw-alias-bg-layer-2);
   max-block-size: none;
   border-radius: var(--dsw-radius-md, 8px);
 }
-[data-output-media-preview] button[data-variant="single"] img { object-fit: contain; }
 [data-output-compact-preview] button:is([data-variant="single"], [data-variant="tile"]) {
   width: var(--output-compact-preview-width) !important;
   height: auto !important;
@@ -303,7 +305,16 @@ button.dsh-output-image-caption:hover { background: var(--dsw-alias-bg-layer-2);
   min-height: 0;
   aspect-ratio: 16 / 9;
 }
-[data-output-compact-preview] button img { object-fit: contain; }
+/* Keep the native grid row inside the preview frame, even for a tall image. */
+[data-output-media-preview] button[data-variant="single"],
+[data-output-compact-preview] button:is([data-variant="single"], [data-variant="tile"]) {
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-output-media-preview] button[data-variant="single"] img,
+[data-output-compact-preview] button img {
+  object-fit: contain;
+  object-position: center !important; /* Override the host's inline crop anchor. */
+}
 @media (prefers-reduced-motion: reduce) {
   .dsh-output-timeline-disclosure, .dsh-output-process-chevron,
   button.dsh-output-timeline-caption, button.dsh-output-process-caption { transition: none; }

@@ -4,9 +4,9 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.8**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.9**。这是可卸载的插件，需要已有 DSH 宿主。
 
-**1.2.8** 将看图收成可点击的紧凑预览，并在流式更新时复用已经排好的历史时间线。继续保留独立的浏览器卡片和网页搜索来源。
+**1.2.9** 修复看图卡片收起时标题偏上的问题，并让大预览和紧凑缩略图中的竖图完整居中。
 
 - **Web 搜索来源卡片**：宿主 `web_search` 的根调用显示来源胶囊，默认折叠；点击展开 3 张来源卡片 + “还有 N 个来源”，可继续展开全部。只使用宿主已记录的 `meta.sources`，不抓取 favicon、不新增搜索后端。宿主没有 `tool.call.toolview` 时保留原生行，`web_fetch` 与 PTC 子调用不走富卡片。
 - **简洁对话**：生成中在顶部显示「深度求索中」和计时，下方依次出现阶段旁白、合并工具活动与看图缩略图。提问、回答和中途追问按宿主顺序显示。完成后点击「用时」回看过程，系统上下文与原始思考收在次级折叠区。
@@ -44,7 +44,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.8 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.8/missher-dsh-output-renderer-1.2.8.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.8/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.9 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.9/missher-dsh-output-renderer-1.2.9.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.9/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -54,7 +54,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.8.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.9.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
