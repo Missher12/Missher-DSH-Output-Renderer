@@ -47,6 +47,9 @@ test('concise chat asks the main agent for public progress in its existing tool 
   expect(section).toContain('what you will do next')
   expect(render({ agent: { session: { header: { origin: 'subagent' } } } })).toBe('')
   expect(render({})).toBe('')
+  const browser = sections.get('missher-output-renderer-browser')!
+  expect(browser({ agent: { session: { header: {} } } })).toContain('read_image on that exact path')
+  expect(browser({ agent: { session: { header: { origin: 'subagent' } } } })).toBe('')
   dispose()
   expect(sections.size).toBe(0)
 })

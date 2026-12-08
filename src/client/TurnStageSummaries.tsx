@@ -4,6 +4,7 @@ import type { OutputInjected } from './Assistant.tsx'
 import { ImageActivity } from './ReadImage.tsx'
 import { ProgressMarkdown } from './ReportedProgress.tsx'
 import { TimelineDisclosure } from './TimelineDisclosure.tsx'
+import type { readImageAttachments } from './read-image.ts'
 import {
   activityFamily, activityGroupLabel, toolAction, toolDetailLabel, toolFailed, toolResultText,
   type ActivityFamily, type ActivityTitle, type Timeline, type TimelineEntry,
@@ -75,10 +76,12 @@ function LiveCaption({ activity }: { activity: Caption }) {
 type Props = {
   timeline: Timeline
   closed: boolean
+  browserOnly?: boolean
   activity?: ActivityTitle
   text: OutputInjected['outputText']
   renderResponse: (assistant: AssistantChatData) => ReactNode
   renderImage: (call: ToolCallBlock) => ReturnType<typeof ImageActivity>
+  renderBrowserPreview?: (preview: ReturnType<typeof readImageAttachments>[number]) => ReactNode
   inspectCall?: (callId: string) => void
 }
 
@@ -93,8 +96,8 @@ function ToolDetail({ call, text, inspectCall }: {
     : <div className="dsh-output-activity-detail" title={label}>{content}</div>
 }
 
-function TimelineItem({ entry, activity, text, renderImage, renderResponse, inspectCall }:
-  Omit<Props, 'timeline' | 'closed'> & { entry: TimelineEntry }) {
+function TimelineItem({ entry, activity, text, renderImage, renderResponse, renderBrowserPreview, inspectCall }:
+  Omit<Props, 'timeline' | 'closed' | 'browserOnly'> & { entry: TimelineEntry }) {
   switch (entry.kind) {
     case 'note':
       return <div className="dsh-output-summary" data-output-stage-note>
@@ -104,6 +107,28 @@ function TimelineItem({ entry, activity, text, renderImage, renderResponse, insp
       return renderResponse(entry.assistant)
     case 'image':
       return renderImage(entry.call)
+    case 'browser': {
+      const status = text(entry.state === 'running' ? 'browserRunning' : entry.state === 'finished'
+        ? 'browserFinished' : entry.state === 'failed' ? 'browserFailed' : 'browserStopped')
+      return <article className="dsh-output-browser" data-output-browser-state={entry.state}>
+        <header className="dsh-output-browser-header">
+          <ActivityIcon icon={entry.state === 'failed' ? 'error' : 'browse'} />
+          <div className="dsh-output-browser-label">
+            <span className="dsh-output-browser-status" role="status">
+              {entry.action && <span className="dsh-output-browser-action" title={entry.action}>{entry.action}</span>}
+              <span className="dsh-output-browser-provider">{status}</span>
+            </span>
+            {inspectCall && (entry.state === 'failed' || entry.state === 'stopped') &&
+              <button className="dsh-output-browser-details" type="button" onClick={() => inspectCall(entry.callId)}>
+                {text('imageInspect')}
+              </button>}
+          </div>
+        </header>
+        {entry.preview && <div className="dsh-output-browser-preview">
+          {renderBrowserPreview?.(entry.preview) ?? text('imagesUnavailable')}
+        </div>}
+      </article>
+    }
     case 'group': {
       const icon = activityFamily(entry.calls[0]!.name)
       return <TimelineDisclosure className="dsh-output-activity-group" caption={activity ? <LiveCaption activity={activity} /> : <>
@@ -128,7 +153,7 @@ function TimelineItem({ entry, activity, text, renderImage, renderResponse, insp
   }
 }
 
-export function TurnStageSummaries({ timeline, closed, activity, ...props }: Props) {
+export function TurnStageSummaries({ timeline, closed, browserOnly, activity, ...props }: Props) {
   const { text } = props
   const thinking = activity !== undefined && !activity.groupId
   const delayThinking = thinking && timeline.entries.length > 0
@@ -142,12 +167,12 @@ export function TurnStageSummaries({ timeline, closed, activity, ...props }: Pro
     return () => window.clearTimeout(timeout)
   }, [delayThinking])
   return <div className="dsh-output-timeline-entries">
-    {timeline.entries.map(entry => <div key={entry.id} data-output-entry={entry.kind}>
+    {timeline.entries.filter(entry => !browserOnly || entry.kind === 'browser').map(entry => <div key={entry.id} data-output-entry={entry.kind}>
       <TimelineItem entry={entry} activity={entry.id === activity?.groupId ? activity : undefined} {...props} />
     </div>)}
     {thinking && (!delayThinking || thinkingReady) && <div className="dsh-output-timeline-caption"
       data-output-entry="activity" role="status"><LiveCaption activity={activity} /></div>}
-    {closed && timeline.system.length > 0 && <TimelineDisclosure className="dsh-output-system-drawer"
+    {closed && !browserOnly && timeline.system.length > 0 && <TimelineDisclosure className="dsh-output-system-drawer"
       caption={text('systemDetails').replace('{count}', String(timeline.system.length))}>
       <div className="dsh-output-activity-details">{timeline.system.map(entry => <details key={entry.id}>
         <summary>{text(entry.label === 'context' ? 'systemContext' : 'thinking')}{entry.name ? ` · ${entry.name}` : ''}</summary>

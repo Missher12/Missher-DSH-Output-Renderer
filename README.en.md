@@ -9,7 +9,8 @@ Four assistant output layouts with full reasoning, independent tool details, and
 `1.2.0` puts public progress notes, tool activity and viewed images on a single Concise chat timeline.
 
 - **Web search source cards**: a root `web_search` call shows a source pill that is collapsed by default; click to expand three cards plus "more sources", then expand to all. It reads only persisted `meta.sources`, adds no search backend and fetches no favicons. Hosts without `tool.call.toolview` keep the native row; `web_fetch` and PTC child calls keep the generic presentation.
-- **Concise chat** uses one chronological timeline. Adjacent tools form expandable activity groups and viewed images show thumbnails immediately. The live clock and current action sit above the timeline. Native questions and interleaved inputs stay where they occurred. Open the elapsed-time row to review the projected activity, with system context and reasoning in a secondary disclosure.
+- **Concise chat** uses one chronological timeline. A live clock sits above it. Adjacent tools form expandable activity groups and viewed images show thumbnails immediately. Native questions and interleaved inputs stay where they occurred. Open the elapsed-time row to review activity, with system context and reasoning in a secondary disclosure.
+- **Ego Browser activity** shows the current action and the most recent screenshot attached to the conversation. When browsing ends, the card collapses into a single row in place. Click its thumbnail to open the native DSH image viewer.
 - **Work details shortcut**: supported DSH versions show “Open output appearance” in General Settings. Disabling the plugin restores the native work-details controls and their saved values.
 
 **1.0.7** limits streaming listeners to active replies and observes text width only while fade-in is enabled for an active reply. [v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [Validation notes](./VALIDATION.md)
@@ -35,7 +36,7 @@ The two screenshots are real Web pages of official npm DSH `0.2.1-alpha.5`. Thei
 
 Use **Settings → Output appearance** to choose the layout, 14/16 px text, comfortable/compact spacing and streaming effect. Changes save automatically. Equal-height cards become a single column in a narrow panel; **Replay output** previews the effect.
 
-- Search links in Concise chat can open on click, expand after the search or stay hidden. Automatically expanded links are visible when the process is open. Hiding links keeps the search activity and query available.
+- Concise chat groups web searches with other tool activity. Expand a group to read the query, then click the search row to open the host's tool details. The source pill supports opening on click, opening after the search and hiding links.
 - Web search source cards appear only when the host declares `tool.call.toolview`; source titles and links stay plain text or safe http(s) links.
 - Code, tables, images and file actions use native host components. The process layout does not summarize or truncate answers. A checklist's output-complete state does not mean that a tool or task succeeded.
 - Frame-synchronized output uses `requestAnimationFrame` without a fixed 30/60 fps cap. Fade-in affects only arriving text. Reduced-motion settings are respected, and stopping, finishing or hiding the page clears buffers and animations.
@@ -43,7 +44,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.1.0 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/missher-dsh-output-renderer-1.1.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.7 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.7/missher-dsh-output-renderer-1.2.7.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.7/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -53,7 +54,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.1.0.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.7.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

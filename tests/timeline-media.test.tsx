@@ -4,6 +4,7 @@ import { render, fireEvent } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ImageActivity } from '../src/client/ReadImage.tsx'
 import { ReportedProgress } from '../src/client/ReportedProgress.tsx'
+import { TurnStageSummaries } from '../src/client/TurnStageSummaries.tsx'
 import { zh } from '../src/client/locales.ts'
 
 const { markdown } = vi.hoisted(() => ({ markdown: vi.fn() }))
@@ -15,6 +16,30 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
 }))
 afterEach(() => markdown.mockClear())
 const t = (key: keyof typeof zh) => zh[key]
+
+test('the live browser card becomes the same compact card when the surrounding process closes', () => {
+  const preview = { attachmentId: 'browser-preview', mediaType: 'image/png' as const, width: 960, height: 540, bytes: 2048 }
+  const viewer = vi.fn()
+  const browser = { kind: 'browser' as const, id: 'browser:open', callId: 'open', state: 'running' as const, action: '查看检测结果', preview }
+  const note = { kind: 'note' as const, id: 'note', text: '我来核对页面。' }
+  const props = { text: t, renderImage: () => <div />, renderResponse: () => null,
+    renderBrowserPreview: (image: typeof preview) => <button onClick={() => viewer(image)}>查看浏览器截图</button> }
+  const view = render(<TurnStageSummaries {...props} closed={false} timeline={{ entries: [note, browser], system: [] }} />)
+  const card = view.container.querySelector('article')
+  const thumbnail = view.getByRole('button', { name: '查看浏览器截图' })
+  expect(card?.getAttribute('data-output-browser-state')).toBe('running')
+  expect(view.getByText('正在使用 Ego Browser')).toBeTruthy()
+  thumbnail.focus()
+  view.rerender(<TurnStageSummaries {...props} closed browserOnly
+    timeline={{ entries: [note, { ...browser, state: 'finished', action: '已核对检测结果' }], system: [] }} />)
+  expect(view.container.querySelector('article')).toBe(card)
+  expect(card?.getAttribute('data-output-browser-state')).toBe('finished')
+  expect(view.getByText('已核对检测结果')).toBeTruthy()
+  expect(view.queryByText('我来核对页面。')).toBeNull()
+  expect(document.activeElement).toBe(thumbnail)
+  fireEvent.click(thumbnail)
+  expect(viewer).toHaveBeenCalledWith(preview)
+})
 
 test('a valid image is expanded on arrival and the filename is only a tooltip', () => {
   const attachment = { attachmentId: 'case-image', mediaType: 'image/png', width: 100, height: 70, bytes: 1024, name: 'preview.png' }

@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { browserGuidance } from './browser-activity.ts'
 import { PROGRESS_MESSAGE_LIMIT, PROGRESS_TOOL, progressReport, type ProgressReport } from './progress-report.ts'
 
 const RESULTS_BETWEEN_REPORTS = 3
@@ -106,6 +107,10 @@ export function installModelProgress(ctx: Context, enabled: () => boolean): void
     scope.effect(() => prompt.section({
       name: 'missher-output-renderer-progress', order: 6520, interpolate: false,
       text: ({ agent }) => eligible(agent?.session) ? guidance : '',
+    }))
+    scope.effect(() => prompt.section({
+      name: 'missher-output-renderer-browser', order: 6521, interpolate: false,
+      text: ({ agent }) => eligible(agent?.session) ? browserGuidance : '',
     }))
     const registerContext = prompt.context?.bind(prompt)
     if (registerContext) {

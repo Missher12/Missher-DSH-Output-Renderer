@@ -2,7 +2,7 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExterna
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { Assistant, type OutputInjected } from './Assistant.tsx'
-import { ImageActivity } from './ReadImage.tsx'
+import { ImageActivity, SessionImageGallery } from './ReadImage.tsx'
 import { duration, LiveTurnProgress } from './LiveTurnProgress.tsx'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
 import { TurnStageSummaries } from './TurnStageSummaries.tsx'
@@ -78,17 +78,20 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
   const contextRows = useSyncExternalStore(contexts.subscribe, contexts.getSnapshot)
   const retryRows = useSyncExternalStore(retries.subscribe, retries.getSnapshot)
   const closed = turn.status === 'closed'
+  const reason = turn.end?.data.reason.kind
+  const stopped = reason === 'aborted' || reason === 'interrupted'
   const closingStep = closed ? turnAnswerStep(node.data.answerStep, steps.at(-1)) : null
   const prefix = useMemo(() => beforeNativeInteraction(nodes, keys),
     [nodes, keys, calls, steps, contextRows, retryRows])
   const sourceData = prefix?.data
+  const browserEnd = stopped || !closed && prefix ? 'stopped' : reason === 'error' ? 'failed' : undefined
   const timeline = useMemo(() => projectTimeline(
     sourceData ? calls.filter(call => sourceData.has(call)) : calls,
     sourceData ? steps.filter(step => sourceData.has(step)) : steps,
     sourceData ? contextRows.filter(row => sourceData.has(row)) : contextRows,
     sourceData ? retryRows.filter(row => sourceData.has(row)) : retryRows,
-    closingStep, !closed,
-  ), [calls, steps, contextRows, retryRows, closingStep, closed, sourceData])
+    closingStep, !closed, browserEnd,
+  ), [calls, steps, contextRows, retryRows, closingStep, closed, sourceData, browserEnd])
   const activity = !closed && !prefix ? activeTimelineTitle(timeline, steps.at(-1), outputText) : undefined
   const [replayOpen, setReplayOpen] = useState(false)
   const [mounted, setMounted] = useState(!closed)
@@ -97,18 +100,18 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
   const body = useRef<HTMLDivElement>(null)
   const wasClosed = useRef(closed)
   useLayoutEffect(() => {
-    if (!wasClosed.current && closed && body.current?.contains(document.activeElement)) {
+    if (!wasClosed.current && closed && body.current?.contains(document.activeElement)
+      && !document.activeElement?.closest('[data-output-entry="browser"]')) {
       button.current?.focus({ preventScroll: true })
     }
     wasClosed.current = closed
   }, [closed])
   const css = useMemo(() => projectedSeatStyles(id, bodyId, prefix), [id, bodyId, prefix])
   const start = turn.start?.time
-  const hasProcess = timeline.entries.length > 0 || timeline.system.length > 0
+  const hasBrowser = timeline.entries.some(entry => entry.kind === 'browser')
+  const hasProcess = timeline.entries.some(entry => entry.kind !== 'browser') || timeline.system.length > 0
   const elapsed = start === undefined || turn.end === undefined ? undefined : Math.max(1000, turn.end.time - start)
   const label = elapsed === undefined ? outputText('processDetails') : `${outputText('processElapsed')} ${duration(elapsed, t)}`
-  const reason = turn.end?.data.reason.kind
-  const stopped = reason === 'aborted' || reason === 'interrupted'
   const endStatus = stopped ? outputText('stopped') : reason === 'error' ? outputText('processFailed') : undefined
   const caption = endStatus ? `${label} · ${endStatus}` : label
 
@@ -122,9 +125,14 @@ function TurnTimeline({ turn, ...props }: Props & { turn: Turn }) {
       : elapsed !== undefined && <span className="dsh-output-process-caption">{caption}</span>)}
     {!closed && <LiveTurnProgress start={start} text={outputText} t={t} />}
     <div className="dsh-output-timeline-body" ref={body}>
-      <TimelineBody id={bodyId} open={!closed || replayOpen}>
-        {(!closed || mounted) && <TurnStageSummaries timeline={timeline} activity={activity}
-        closed={closed} text={outputText}
+      <TimelineBody id={bodyId} open={!closed || replayOpen || hasBrowser}>
+        {(!closed || mounted || hasBrowser) && <TurnStageSummaries timeline={timeline} activity={activity}
+        closed={closed} browserOnly={closed && !replayOpen && hasBrowser} text={outputText}
+        renderBrowserPreview={attachment => <SessionImageGallery attachments={[attachment]}
+          loadImage={loadImage} renderFactorySlot={renderFactorySlot} t={outputText}
+          renderMessageImages={typeof renderMessageImages === 'function'
+            ? images => renderMessageImages({ images: images.map(image => ({ attachment: image })), align: 'start' })
+            : undefined} />}
         inspectCall={props.inspectCall} renderImage={call => <ImageActivity t={outputText} callId={call.callId}
           toolName={call.name} phase={toolPhase(call)} block={call} loadImage={loadImage} renderFactorySlot={renderFactorySlot}
           renderMessageImages={typeof renderMessageImages === 'function'

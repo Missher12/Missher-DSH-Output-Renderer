@@ -53,6 +53,17 @@ type ImageProps = Omit<ToolViewOwner, 'useDisclosure'> & {
   nativeDisclosure?: ReturnType<ToolViewOwner['useDisclosure']>
 }
 
+export function SessionImageGallery({ attachments, renderMessageImages, renderFactorySlot, loadImage, t }:
+  Pick<ImageProps, 'renderMessageImages' | 'renderFactorySlot' | 'loadImage' | 't'> & {
+    attachments: ReturnType<typeof readImageAttachments>
+  }) {
+  if (renderMessageImages) return renderMessageImages(attachments)
+  const fallback = <span className="dsh-output-image-detail">{t('imagesUnavailable')}</span>
+  if (typeof renderFactorySlot !== 'function' || typeof loadImage !== 'function') return fallback
+  return (renderFactorySlot as Gallery)('conversation.images.content',
+    { images: attachments.map(attachment => ({ attachment })), loadImage, align: 'start' }, { fallback })
+}
+
 export function ReadImageRow({ useDisclosure, useOutputPreferences, ...props }: Props) {
   const concise = useOutputPreferences(state => state.value.layout === 'cards')
   const nativeDisclosure = useDisclosure()
@@ -70,34 +81,28 @@ export function ImageActivity({ phase, block, loadImage, openFile, inspect, nati
   const stopped = settled && (block.error?.code === 'interrupted' || meta?.stopped === true)
   const failed = settled && block.isError === true
   const attachments = useMemo(() => settled ? readImageAttachments(block) : [], [block, settled])
-  const images = useMemo(() => attachments.map(attachment => ({ attachment })), [attachments])
-  const expanded = nativeDisclosure?.expanded ?? chosen ?? images.length > 0
+  const expanded = nativeDisclosure?.expanded ?? chosen ?? attachments.length > 0
   const toggle = nativeDisclosure?.toggle ?? (() => setChosen(!expanded))
   const recordedPath = settled && typeof meta?.path === 'string' && isAbsoluteWorkspacePath(meta.path) ? meta.path : undefined
   const path = recordedPath ?? filePath(settled ? block.call?.argsRaw : block.argsRaw)
   const name = attachments.map(attachment => attachment.name).filter(Boolean).join(' · ') || path?.split(/[\\/]/u).at(-1)
-  const label = images.length > 0 ? t('imageViewed').replace('{images}', () => imageCountLabel(images.length, t))
+  const label = attachments.length > 0 ? t('imageViewed').replace('{images}', () => imageCountLabel(attachments.length, t))
     : t(stopped ? 'imageStopped' : failed ? 'imageFailed' : settled ? 'imageNoPreview'
       : phase === 'preparing' ? 'imagePreparing' : 'imageRunning')
-  const detail = settled ? resultText(block.content, images.length > 0) || block.error?.reason : undefined
+  const detail = settled ? resultText(block.content, attachments.length > 0) || block.error?.reason : undefined
   const source = !timeline && settled && !failed && !stopped && path && openFile
     && (block.parentCallId === undefined || isAbsoluteWorkspacePath(path)) ? { path, openFile } : undefined
-  const hasDetails = !!(images.length || detail || source || !timeline && settled && inspect)
+  const hasDetails = !!(attachments.length || detail || source || !timeline && settled && inspect)
   const summary = <>
     <ImageIcon />
     <span>{label}</span>
     {!timeline && name && <span className="dsh-output-image-name" title={name}>{name}</span>}
   </>
-  const unavailable = <span className="dsh-output-image-detail">{t('imagesUnavailable')}</span>
-  const gallery = () => {
-    if (renderMessageImages) return renderMessageImages(attachments)
-    if (typeof renderFactorySlot === 'function' && typeof loadImage === 'function') {
-      return (renderFactorySlot as Gallery)('conversation.images.content', { images, loadImage, align: 'start' }, { fallback: unavailable })
-    }
-    return unavailable
-  }
   const content = <div className="dsh-output-image-body">
-    {images.length > 0 && <div className="dsh-output-image-gallery">{gallery()}</div>}
+    {attachments.length > 0 && <div className="dsh-output-image-gallery">
+      <SessionImageGallery attachments={attachments} loadImage={loadImage} renderFactorySlot={renderFactorySlot}
+        renderMessageImages={renderMessageImages} t={t} />
+    </div>}
     {detail && <div className="dsh-output-image-detail">{detail}</div>}
     {!timeline && (source || inspect) && <div className="dsh-output-image-actions">
       {source && <button type="button" title={source.path} onClick={() => source.openFile(source.path)}>{t('imageOpenFile')}</button>}

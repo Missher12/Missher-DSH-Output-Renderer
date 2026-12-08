@@ -4,12 +4,13 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.6**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.7**。这是可卸载的插件，需要已有 DSH 宿主。
 
 `1.2.0` 把「简洁对话」的阶段旁白、工具与看图合并到同一条时间线。
 
 - **Web 搜索来源卡片**：宿主 `web_search` 的根调用显示来源胶囊，默认折叠；点击展开 3 张来源卡片 + “还有 N 个来源”，可继续展开全部。只使用宿主已记录的 `meta.sources`，不抓取 favicon、不新增搜索后端。宿主没有 `tool.call.toolview` 时保留原生行，`web_fetch` 与 PTC 子调用不走富卡片。
-- **简洁对话**：生成中在顶部显示「深度求索中」、计时和当前动作，下方依次出现阶段旁白、合并工具活动与看图缩略图。提问、回答和中途追问按宿主顺序显示。完成后点击「用时」回看过程。搜索来源可在对应活动组里展开，系统上下文与原始思考收在次级折叠区。
+- **简洁对话**：生成中在顶部显示「深度求索中」和计时，下方依次出现阶段旁白、合并工具活动与看图缩略图。提问、回答和中途追问按宿主顺序显示。完成后点击「用时」回看过程，系统上下文与原始思考收在次级折叠区。
+- **Ego Browser 操作卡片**：在简洁对话中更新当前动作和最近一张已读入会话的截图。浏览结束后，卡片在原位收成一行，点击缩略图可打开 DSH 原图预览。
 - **工作步骤入口**：支持的 DSH 版本会在通用设置提供“打开输出外观”。停用插件后，DSH 恢复显示原来的工作步骤选项和已保存的值。
 
 **1.0.7** 将流式输出的监听限制在答复生成期间。结束后立即释放监听，淡入模式才观察正文宽度。[v1.0.7 Release](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.0.7) · [验证记录](./VALIDATION.md)
@@ -35,7 +36,7 @@
 
 在 **设置 → 输出外观** 选择布局、14/16 px 字号、舒适/紧凑间距和动效，修改自动保存。四张选项卡片等高排列，窄窗口自动转为单列；可用“重播输出”查看动效。
 
-- 简洁对话的搜索来源支持“点击查看”“搜完展开”和“隐藏链接”。搜完自动展开的来源随整轮过程一同收起，展开用时时可直接查看。选择隐藏链接时，仍可查看搜索动作和搜索词。
+- 简洁对话的时间线将网页搜索收进工具活动组。展开活动组可查看搜索词，点击搜索行可打开宿主工具详情。来源胶囊支持“点击查看”“搜完展开”和“隐藏链接”。
 - Web 搜索来源卡片只在宿主声明 `tool.call.toolview` 时接管根 `web_search`；来源标题/链接按纯文本或 http(s) 外链处理。
 - 代码、表格、图片和文件操作复用宿主组件。深想简答不自动摘要或截断正文；任务清单的“输出完成”不表示工具或任务执行成功。
 - 刷新率同步使用 `requestAnimationFrame`，没有固定 30/60 fps 上限；新增文字淡入只作用于新到达的文字。遵循系统“减少动态效果”，停止、结束和后台切换会清理缓冲及动画。
@@ -43,7 +44,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.1.0 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/missher-dsh-output-renderer-1.1.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.1.0/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.7 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.7/missher-dsh-output-renderer-1.2.7.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.7/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -53,7 +54,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.1.0.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.7.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

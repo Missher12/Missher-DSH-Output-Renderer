@@ -1,13 +1,21 @@
 import type { AssistantChatData, ChatNode, ChatNodeStore, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
+import { browserScreenshotOutput, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
+import { readImageAttachments } from './read-image.ts'
 import { readWebSearch } from './websearch.ts'
 
 type ContextData = ChatNode<'context'>['data']
 type RetryData = ChatNode<'model-retry'>['data']
 
 export type ActivityFamily = 'read' | 'find' | 'command' | 'edit' | 'web' | 'browse' | 'other'
+type BrowserEndState = 'finished' | 'failed' | 'stopped'
+type BrowserEntry = {
+  kind: 'browser'; id: string; state: 'running' | BrowserEndState
+  callId: string; action?: string; preview?: ReturnType<typeof readImageAttachments>[number]
+}
 export type TimelineEntry =
+  | BrowserEntry
   | { kind: 'note'; id: string; text: string; running?: boolean }
   | { kind: 'response'; id: string; assistant: AssistantChatData }
   | { kind: 'group'; id: string; calls: ToolCallBlock[] }
@@ -196,7 +204,8 @@ function addTool(events: TimelineEvent[], call: ToolCallBlock) {
 
 /** Activity runs span hidden context and reasoning. Public prose and dedicated rows end the run. */
 export function projectTimeline(tools: readonly ToolChatData[], assistants: readonly AssistantChatData[],
-  contexts: readonly ContextData[], retries: readonly RetryData[], closingStep: number | null, live: boolean): Timeline {
+  contexts: readonly ContextData[], retries: readonly RetryData[], closingStep: number | null, live: boolean,
+  browserEnd?: BrowserEndState): Timeline {
   const events: TimelineEvent[] = []
   const system: { time: number; entry: SystemEntry }[] = []
   for (const context of contexts) {
@@ -224,7 +233,52 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
   }
   events.sort((a, b) => a.time - b.time || a.seq - b.seq)
   const entries: TimelineEntry[] = []
+  let browser: BrowserEntry | undefined
+  let pendingPreview: { path?: string; output?: string; owner: BrowserEntry } | undefined
   for (const { entry } of events) {
+    const call = 'id' in entry ? entry.kind === 'error' ? entry.call : undefined : entry
+    const command = call && (call.name === 'bash' || call.name === 'pwsh') ? toolCommand(call) : undefined
+    if (call && command && isBrowserCommand(call.name, command)) {
+      const action = singleLine(argument(call, 'description'))
+      if (!browser || browser.state === 'finished' || browser.state === 'stopped') {
+        browser = { kind: 'browser', id: 'browser:' + call.callId, callId: call.callId, state: 'running' }
+        entries.push(browser)
+      }
+      const previousAction = browser.action
+      browser.state = 'running'
+      browser.callId = call.callId
+      if (action) browser.action = action
+      if ('kind' in call) {
+        const output = textParts(call.content).trimEnd()
+        if (call.error?.code === 'interrupted' || /\n?\[stopped: [^\n]+\]$/u.test(output)
+          || (call.meta as { stopped?: unknown } | undefined)?.stopped === true) {
+          browser.state = 'stopped'
+        } else if (toolFailed(call) || /^\[(?:exit code: (?!0\])[^\n]+|timed out after [^\n]+|killed by signal: [^\n]+)\]$/mu.test(output)) {
+          browser.state = 'failed'
+        } else {
+          const receipt = readBrowserReceipt(output, command)
+          const screenshotOutput = browserScreenshotOutput(command, output)
+          if (receipt.preview || screenshotOutput) {
+            pendingPreview = { path: receipt.preview, output: screenshotOutput, owner: browser }
+          }
+          if (receipt.finished) {
+            browser.state = 'finished'
+            browser.action = receipt.summary ?? previousAction ?? action
+          }
+        }
+      }
+      continue
+    }
+    if ('id' in entry && entry.kind === 'image' && pendingPreview) {
+      const path = argument(entry.call, 'file_path', 'path')
+      if (path && (path === pendingPreview.path || hasBrowserScreenshotPath(pendingPreview.output, path))) {
+        if (!('kind' in entry.call)) continue
+        const preview = readImageAttachments(entry.call).at(-1)
+        if (preview) pendingPreview.owner.preview = preview
+        pendingPreview = undefined
+        if (preview) continue
+      }
+    }
     if ('id' in entry) {
       entries.push(entry)
     } else {
@@ -234,6 +288,7 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
       else entries.push({ kind: 'group', id: `group:${previous?.id ?? 'start'}`, calls: [entry] })
     }
   }
+  if (browser?.state === 'running' && (!live || browserEnd)) browser.state = browserEnd ?? 'finished'
   return { entries, system: system.sort((a, b) => a.time - b.time).map(({ entry }) => entry) }
 }
 
@@ -260,6 +315,7 @@ export function activeTimelineTitle(timeline: Timeline, assistant: AssistantChat
   // Images already show their own running state. Let the visible reply stream speak for itself.
   if (last?.kind === 'image' && toolPhase(last.call) !== 'result') return
   if (last?.kind === 'response' && assistant?.blocks.at(-1)?.kind === 'text') return
+  if (timeline.entries.some(entry => entry.kind === 'browser' && entry.state === 'running')) return
   return { icon: 'other', text: reasoningTitle(assistant) ?? t('thinkingRunning') }
 }
 
