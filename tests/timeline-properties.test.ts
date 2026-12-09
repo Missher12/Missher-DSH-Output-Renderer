@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { AssistantChatData, ChatNode, ChatNodeStore, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { beforeNativeInteraction, createTimelineProjector, projectTimeline, turnAnswerStep } from '../src/client/stage-summary.ts'
+import { splitTurnTimeline, createTimelineProjector, projectTimeline, turnAnswerStep } from '../src/client/stage-summary.ts'
+import { CONTINUATION_NODE, continuationDefinition } from '../src/client/turn-continuations.ts'
 import { PROGRESS_TOOL } from '../src/progress-report.ts'
 
 function result(id: string, name: string, time: number, extra: Partial<ToolResultNode> = {}): ToolChatData {
@@ -132,7 +133,7 @@ test('an interaction at any position keeps every later node in its native seat',
       rows.splice(index, 0, boundary)
       const store = { get: (key: string) => rows.find(row => row.key === key) } as unknown as ChatNodeStore
       const keys = rows.map(row => row.key)
-      const prefix = beforeNativeInteraction(store, keys)
+      const prefix = splitTurnTimeline(store, keys)
       expect(prefix?.boundaryKey).toBe('boundary')
       expect(prefix?.keys).toEqual(keys.slice(0, index))
       expect([...prefix!.data]).toEqual(tools.slice(0, index))
@@ -154,4 +155,24 @@ test('the answer step is selected once with or without an explicit old-host answ
     const closing = projectTimeline([], [step(5, 10, [{ kind: 'text', text: 'Earlier' }]), last], [], [], expected, false)
     expect(closing.entries.some(entry => entry.id === 'step:7')).toBe(false)
   }
+})
+
+test('a late native reply still has a continuation after the reply', () => {
+  const turn = { turn: 1 }
+  const location = { kind: 'step', turn, step: { step: 4 } } as Parameters<typeof continuationDefinition.start>[1]['location']
+  const event = { type: 'assistant/message', seq: 42, data: { turn: 1, step: 4 } }
+  const candidate = continuationDefinition.match['assistant/message'](event)
+  expect(candidate).toEqual({ id: 'assistant:1:4', role: 'start' })
+  const reply = { event: { type: 'user/message', seq: 34, data: { source: { kind: 'user-question-reply' } } }, location }
+  const start = { event, location }
+  const reader = { previous: (kind: string) => kind === 'user-question-reply' ? { matches: [reply] } : undefined }
+  const state = continuationDefinition.start({}, start, reader)
+  const build = continuationDefinition.buildViewNode
+  expect(build({ key: 'continue-late', id: candidate!.id, start, state })).toMatchObject({
+    kind: CONTINUATION_NODE, anchorSeq: 34.01, location,
+  })
+  const laterStep = { ...location, step: { step: 5 } }
+  const nextMatch = { event: { ...event, seq: 55, data: { turn: 1, step: 5 } }, location: laterStep }
+  const nextState = continuationDefinition.start({}, nextMatch, reader)
+  expect(build({ key: 'not-another', id: 'assistant:1:5', start: nextMatch, state: nextState })).toBeNull()
 })

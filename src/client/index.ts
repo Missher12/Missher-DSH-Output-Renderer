@@ -9,6 +9,7 @@ import { ENTRY_ID, PACKAGE_ID, type Preferences } from '../preferences.ts'
 import { createPreferences, type PreferencesController } from './settings.ts'
 import { Assistant, type OutputInjected } from './Assistant.tsx'
 import { TurnProcess } from './TurnProcess.tsx'
+import { CONTINUATION_NODE, registerTurnContinuations } from './turn-continuations.ts'
 import { WebSearchRow } from './WebSearch.tsx'
 import { ReadImageRow } from './ReadImage.tsx'
 import { ReportedProgress } from './ReportedProgress.tsx'
@@ -157,6 +158,9 @@ export function apply(ctx: Context): void {
     ctx.slots.register({
       name: ASSISTANT_SLOT, key: 'turn-process', priority: -10, locale: 'chat', inject: injectOutput,
     }, TurnProcess),
+    ...registerTurnContinuations(ctx, controller.store, () => ctx.slots.register({
+      name: ASSISTANT_SLOT, key: CONTINUATION_NODE, priority: -10, locale: 'chat', inject: injectOutput,
+    }, TurnProcess)),
     installTakeover(controller),
     installWorkStepsSettings(ctx),
   ])

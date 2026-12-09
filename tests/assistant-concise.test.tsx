@@ -565,6 +565,89 @@ test.each(['question', 'question-reply', 'steering'] as const)('%s stays in the 
   expect(input.compareDocumentPosition(afterSeat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+test.each(['steering', 'question-reply', 'question'] as const)('compact activity continues after %s and reopens with the same elapsed control', async boundary => {
+  const stylesheet = document.createElement('style')
+  stylesheet.textContent = styles
+  stylesheet.dataset.timelineTest = ''
+  document.head.append(stylesheet)
+  document.documentElement.dataset.dshOutputRenderer = 'cards'
+  const base = props({ blocks: [] })
+  const first: ToolChatData = { root: {
+    kind: 'tool-result', time: 10, seq: 10, callTime: 9, name: 'read', callId: 'first',
+    call: null, content: [], subCalls: [], isError: false,
+  } as ToolResultNode }
+  const work: ToolChatData = { root: {
+    ...first.root, time: 41, seq: 41, callTime: 40, name: 'bash', callId: 'later',
+  } as ToolResultNode }
+  const question: ToolChatData = { root: {
+    phase: 'start', turn: 1, step: 1, time: 20, callId: 'ask', name: 'ask_user_question', argsRaw: '{}', subCalls: [],
+  } as ToolChatData['root'] }
+  const later: AssistantChatData = { status: 'settled', time: 30, turn: 1, step: 2, blocks: [
+    { kind: 'text', text: '追加后的阶段旁白' }, { kind: 'tool-call', callId: 'later', name: 'bash', argsRaw: '{}' },
+  ] }
+  const inputKind = boundary === 'question' ? 'tool-call' : boundary
+  const continuationKind = 'output-renderer-continuation'
+  const rows = [
+    { key: 'control', kind: 'turn-process', data: process(3) },
+    { key: 'first', kind: 'tool-call', data: first },
+    { key: 'input', kind: inputKind, data: question },
+    { key: 'continuation', kind: continuationKind, data: { turn: 1, continuationId: 'continuation' } },
+    { key: 'later-note', kind: 'assistant-step', data: later },
+    { key: 'later-tool', kind: 'tool-call', data: work },
+  ].map(row => ({ ...row, visibility: 'visible' }))
+  const keys = rows.map(row => row.key)
+  const tools = createSnapshotStore(boundary === 'question' ? [first, question, work] : [first, work])
+  const assistants = createSnapshotStore([later])
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { get: (key: string) => rows.find(row => row.key === key),
+    turnDataSource: (_turn: number, kind: string) => kind === 'tool-call' ? tools : kind === 'assistant-step' ? assistants : empty,
+  }, locations: { getTurn: () => keys } } as unknown as ChatSnapshot
+  const show = (closed: boolean) => {
+    const location = { kind: 'turn', turn: { ...base.node.location.turn, status: closed ? 'closed' : 'open',
+      start: { time: 0 }, end: closed ? { time: 1800, data: { reason: { kind: 'completed' } } } : undefined } }
+    const seat = (row: typeof rows[number]) => <TurnProcess {...({
+      ...base, useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
+      node: { ...base.node, ...row, location }, t: () => '秒',
+    } as unknown as ComponentProps<typeof TurnProcess>)} />
+    return <div data-slot="conversation.chat.flow">
+      <div data-chat-turn="1" data-chat-flow-kind="turn-process" data-chat-node-key="control">{seat(rows[0]!)}</div>
+      <div data-chat-turn="1" data-chat-flow-kind="tool-call" data-chat-node-key="first">原生前置工具</div>
+      <div data-chat-turn="1" data-chat-flow-kind={inputKind} data-chat-node-key="input">
+        <button data-tool={boundary === 'question' ? 'ask_user_question' : undefined} type="button">原生输入</button>
+      </div>
+      <div data-chat-turn="1" data-chat-flow-kind={continuationKind} data-chat-node-key="continuation">{seat(rows[3]!)}</div>
+      <div data-chat-turn="1" data-chat-flow-kind="assistant-step" data-chat-node-key="later-note">原生阶段旁白</div>
+      <div data-chat-turn="1" data-chat-flow-kind="tool-call" data-chat-node-key="later-tool">原生后续工具</div>
+      {closed && <div data-chat-turn="1" data-chat-flow-kind="assistant-step" data-chat-node-key="answer">
+        <div className="dsh-output-assistant" data-output-conclusion>最终答复</div>
+      </div>}
+    </div>
+  }
+
+  await render(show(false))
+  const continuation = mount.querySelector('[data-chat-node-key="continuation"]')!
+  const input = mount.querySelector('[data-chat-node-key="input"]')!
+  const laterTool = mount.querySelector('[data-chat-node-key="later-tool"]')!
+  expect(continuation.querySelector('[data-output-stage-note]')?.textContent).toBe('追加后的阶段旁白')
+  expect(continuation.querySelector('.dsh-output-activity-group')).not.toBeNull()
+  expect(input.compareDocumentPosition(continuation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(getComputedStyle(input).display).not.toBe('none')
+  expect(getComputedStyle(laterTool).display).toBe('none')
+  expect(mount.querySelectorAll('[data-output-live]')).toHaveLength(1)
+
+  await render(show(true))
+  const toggle = mount.querySelector<HTMLButtonElement>('[data-output-process-toggle]')!
+  expect(mount.querySelectorAll('[data-output-process-toggle]')).toHaveLength(1)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(continuation.querySelector('.dsh-output-timeline-disclosure')?.getAttribute('aria-hidden')).toBe('true')
+  expect(getComputedStyle(laterTool).display).toBe('none')
+  expect(getComputedStyle(mount.querySelector('[data-chat-node-key="answer"]')!).display).not.toBe('none')
+  await act(async () => toggle.click())
+  expect(continuation.querySelector('.dsh-output-timeline-disclosure')?.getAttribute('data-open')).toBe('true')
+  expect(continuation.querySelector('[data-output-stage-note]')?.textContent).toBe('追加后的阶段旁白')
+  expect(continuation.querySelector('.dsh-output-activity-group > button')?.textContent).toBe('运行了命令')
+})
+
 test('a running tool takes over the bottom activity, keeps its disclosure, and settles in place', async () => {
   vi.useFakeTimers()
   try {

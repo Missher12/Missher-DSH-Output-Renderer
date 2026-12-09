@@ -1,5 +1,6 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import type { AssistantChatData, ChatNodeViewProps, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
+import type { AssistantChatData, ChatNodeStore, ChatNodeViewProps, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { Assistant, type OutputInjected } from './Assistant.tsx'
 import { ImageActivity } from './ReadImage.tsx'
@@ -7,10 +8,10 @@ import { SessionImageGallery } from './SessionImageGallery.tsx'
 import { duration, LiveTurnProgress } from './LiveTurnProgress.tsx'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
 import { TurnStageSummaries } from './TurnStageSummaries.tsx'
-import type { readImageAttachments } from './read-image.ts'
-import { activeTimelineTitle, beforeNativeInteraction, createTimelineProjector, keepInCollapsedTimeline, toolPhase, turnAnswerStep } from './stage-summary.ts'
+import { CONTINUATION_NODE } from './turn-continuations.ts'
+import { activeTimelineTitle, splitTurnTimeline, createTimelineProjector, keepInCollapsedTimeline, projectTimeline, toolPhase, turnAnswerStep, type ActivityTitle, type Timeline, type TimelineSlice } from './stage-summary.ts'
 
-type Props = ChatNodeViewProps<'turn-process'> & InjectFace<OutputInjected> & { renderFactorySlot?: unknown }
+type Props = ChatNodeViewProps<'turn-process' | typeof CONTINUATION_NODE> & InjectFace<OutputInjected> & { renderFactorySlot?: unknown }
 type Turn = Extract<Props['node']['location'], { kind: 'turn' }>['turn']
 
 const EMPTY_KEYS: readonly string[] = []
@@ -21,9 +22,9 @@ function chatSeatKey(key: string): string {
 }
 
 /** De-duplicate the prefix. Native input and everything that follows it stay at their own seats. */
-function projectedSeatStyles(turn: number, timelineId: string, prefix: ReturnType<typeof beforeNativeInteraction>): string {
+function projectedSeatStyles(turn: number, timelineId: string, prefix: TimelineSlice | undefined, kind = 'turn-process'): string {
   const seat = `[data-chat-turn="${turn}"]`
-  const control = `${seat}[data-chat-flow-kind="turn-process"]`
+  const control = `${seat}[data-chat-flow-kind="${kind}"]`
   const flow = `html[data-dsh-output-renderer="cards"] :is([data-slot="conversation.chat.flow"], [data-chat-flow]):has(> ${control} [data-output-timeline="${timelineId}"])`
   const group = `${flow} > ${seat}[data-chat-group-key]`
   const source = ':is([data-chat-flow-kind="assistant-step"], [data-chat-flow-kind="tool-call"], [data-chat-flow-kind="context"], [data-chat-flow-kind="model-retry"])'
@@ -65,6 +66,74 @@ export function ProcessToggle({ children, open, toggle, bodyId, buttonRef }: {
   </button>
 }
 
+
+type TimelineRenderers = Pick<ComponentProps<typeof TurnStageSummaries>, 'renderResponse' | 'renderImage' | 'renderBrowserPreview'>
+type Continuation = { id: string; slice: TimelineSlice; timeline: Timeline; activity?: ActivityTitle }
+type Replay = {
+  closed: boolean
+  open: boolean
+  visited: boolean
+  textSize: string
+  renderers: TimelineRenderers
+  segments: ReadonlyMap<string, Continuation>
+  focusElapsed: () => void
+}
+
+function newReplaySource() {
+  return createSnapshotStore<Replay | undefined>(undefined, { flush: 'sync' })
+}
+
+const replays = new WeakMap<ChatNodeStore, Map<number, ReturnType<typeof newReplaySource>>>()
+function replaySource(nodes: ChatNodeStore, turn: number) {
+  let turns = replays.get(nodes)
+  if (!turns) replays.set(nodes, turns = new Map())
+  let source = turns.get(turn)
+  if (!source) turns.set(turn, source = newReplaySource())
+  return source
+}
+
+function hasProcess(timeline: Timeline): boolean {
+  return timeline.entries.some(entry => !keepInCollapsedTimeline(entry)) || timeline.system.length > 0
+}
+
+function hasMedia(timeline: Timeline): boolean {
+  return timeline.entries.some(keepInCollapsedTimeline)
+}
+
+function subset<T>(values: readonly T[], slice: TimelineSlice | undefined): readonly T[] {
+  return slice ? values.filter(value => slice.data.has(value)) : values
+}
+
+function ContinuationTimeline({ view, turn, continuationId }: { view: Props; turn: number; continuationId: string }) {
+  const nodes = view.useChat(snapshot => snapshot.nodes)
+  const source = replaySource(nodes, turn)
+  const replay = useSyncExternalStore(source.subscribe, source.getSnapshot)
+  const segment = replay?.segments.get(continuationId)
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    if (replay?.closed && !replay.open && body.current?.contains(focused)
+      && !focused?.closest('[data-output-keep-visible]')) replay.focusElapsed()
+  }, [replay?.closed, replay?.open, replay?.focusElapsed])
+  if (!replay || !segment) return null
+
+  const media = hasMedia(segment.timeline)
+  const visible = replay.closed
+    ? media || replay.open && hasProcess(segment.timeline)
+    : segment.timeline.entries.length > 0 || segment.activity !== undefined
+  return <section className="dsh-output-timeline" data-output-timeline={segment.id} data-output-continuation
+    data-output-empty={!visible || undefined} data-output-text-size={replay.textSize}>
+    <style>{projectedSeatStyles(turn, segment.id, segment.slice, CONTINUATION_NODE)}</style>
+    <div className="dsh-output-timeline-body" ref={body}>
+      <TimelineBody id={segment.id} open={!replay.closed || replay.open || media}>
+        {(!replay.closed || replay.visited || media) && <TurnStageSummaries {...replay.renderers}
+          timeline={segment.timeline} activity={segment.activity} closed={replay.closed}
+          mediaOnly={replay.closed && !replay.open && media} text={view.outputText} inspectCall={view.inspectCall} />}
+      </TimelineBody>
+    </div>
+  </section>
+}
+
 function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
   const { node, useChat, outputText, useOutputPreferences, renderFactorySlot, loadImage, renderMessageImages, t } = props
   const { textSize } = useOutputPreferences(state => state.value)
@@ -82,66 +151,82 @@ function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
   const closed = turn.status === 'closed'
   const reason = turn.end?.data.reason.kind
   const stopped = reason === 'aborted' || reason === 'interrupted'
-  const closingStep = closed ? turnAnswerStep(node.data.answerStep, steps.at(-1)) : null
-  const prefix = useMemo(() => beforeNativeInteraction(nodes, keys),
+  const answerStep = node.kind === 'turn-process' ? node.data.answerStep : null
+  const closingStep = closed ? turnAnswerStep(answerStep, steps.at(-1)) : null
+  const prefix = useMemo(() => splitTurnTimeline(nodes, keys),
     [nodes, keys, calls, steps, contextRows, retryRows])
-  const sourceData = prefix?.data
-  const browserEnd = stopped || !closed && prefix ? 'stopped' : reason === 'error' ? 'failed' : undefined
-  const projectTimeline = useMemo(createTimelineProjector, [])
-  const timeline = useMemo(() => projectTimeline(
-    sourceData ? calls.filter(call => sourceData.has(call)) : calls,
-    sourceData ? steps.filter(step => sourceData.has(step)) : steps,
-    sourceData ? contextRows.filter(row => sourceData.has(row)) : contextRows,
-    sourceData ? retryRows.filter(row => sourceData.has(row)) : retryRows,
-    closingStep, !closed, browserEnd,
-  ), [projectTimeline, calls, steps, contextRows, retryRows, closingStep, closed, sourceData, browserEnd])
-  const activity = !closed && !prefix ? activeTimelineTitle(timeline, steps.at(-1), outputText) : undefined
+  const browserEnd = reason === 'error' ? 'failed' : stopped ? 'stopped' : undefined
+  const project = useMemo(createTimelineProjector, [])
+  const firstSteps = useMemo(() => subset(steps, prefix), [steps, prefix])
+  const timeline = useMemo(() => project(
+    subset(calls, prefix), firstSteps, subset(contextRows, prefix), subset(retryRows, prefix),
+    closingStep, !closed && !prefix, browserEnd ?? (!closed && prefix ? 'stopped' : undefined),
+  ), [project, calls, firstSteps, contextRows, retryRows, closingStep, closed, prefix, browserEnd])
+  const activity = !closed && !prefix ? activeTimelineTitle(timeline, firstSteps.at(-1), outputText) : undefined
   const [replayOpen, setReplayOpen] = useState(false)
   const [mounted, setMounted] = useState(!closed)
   const bodyId = useId()
   const button = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const wasClosed = useRef(closed)
+  const focusElapsed = useCallback(() => button.current?.focus({ preventScroll: true }), [])
   useLayoutEffect(() => {
-    if (!wasClosed.current && closed && body.current?.contains(document.activeElement)
-      && !document.activeElement?.closest('[data-output-keep-visible]')) {
-      button.current?.focus({ preventScroll: true })
-    }
-    wasClosed.current = closed
-  }, [closed])
+    const focused = document.activeElement
+    if (closed && !replayOpen && body.current?.contains(focused)
+      && !focused?.closest('[data-output-keep-visible]')) focusElapsed()
+  }, [closed, replayOpen, focusElapsed])
+
   const css = useMemo(() => projectedSeatStyles(id, bodyId, prefix), [id, bodyId, prefix])
   const start = turn.start?.time
-  const hasVisibleMedia = timeline.entries.some(keepInCollapsedTimeline)
-  const hasProcess = timeline.entries.some(entry => !keepInCollapsedTimeline(entry)) || timeline.system.length > 0
+  const media = hasMedia(timeline)
   const elapsed = start === undefined || turn.end === undefined ? undefined : Math.max(1000, turn.end.time - start)
   const label = elapsed === undefined ? outputText('processDetails') : `${outputText('processElapsed')} ${duration(elapsed, t)}`
   const endStatus = stopped ? outputText('stopped') : reason === 'error' ? outputText('processFailed') : undefined
   const caption = endStatus ? `${label} · ${endStatus}` : label
-  const renderers = useMemo(() => {
+  const renderers = useMemo((): TimelineRenderers => {
     const gallery = { loadImage, renderFactorySlot, renderMessageImages }
     return {
-      renderBrowserPreview: (attachment: ReturnType<typeof readImageAttachments>[number]) => <SessionImageGallery {...gallery}
+      renderBrowserPreview: attachment => <SessionImageGallery {...gallery}
         images={[{ attachment }]} fallback={<span className="dsh-output-image-detail">{outputText('imagesUnavailable')}</span>} />,
-      renderImage: (call: ToolCallBlock) => <ImageActivity {...gallery} callId={call.callId} t={outputText}
+      renderImage: call => <ImageActivity {...gallery} callId={call.callId} t={outputText}
         cardMode={closed ? 'compact' : 'expanded'} toolName={call.name} phase={toolPhase(call)} block={call} />,
-      renderResponse: (assistant: AssistantChatData) => <Assistant {...props} inTimeline groupPart="response"
+      renderResponse: assistant => <Assistant {...props} inTimeline groupPart="response"
         node={{ ...node, kind: 'assistant-step', data: assistant }} />,
     }
   }, [props, node, closed, loadImage, outputText, renderFactorySlot, renderMessageImages])
 
+  const segments = useMemo(() => {
+    const sections = new Map<string, Continuation>()
+    for (const [key, slice] of prefix?.continuations ?? []) {
+      const live = !closed && prefix?.activeAnchor === key
+      const assistants = subset(steps, slice)
+      const segment = projectTimeline(subset(calls, slice), assistants, subset(contextRows, slice), subset(retryRows, slice),
+        closingStep, live, browserEnd ?? (!closed && !live ? 'stopped' : undefined))
+      sections.set(key, { id: bodyId + '-' + (sections.size + 1), slice, timeline: segment,
+        activity: live ? activeTimelineTitle(segment, assistants.at(-1), outputText) : undefined })
+    }
+    return sections
+  }, [prefix, bodyId, calls, steps, contextRows, retryRows, closingStep, closed, browserEnd, outputText])
+  const source = segments.size > 0 ? replaySource(nodes, id) : undefined
+  useLayoutEffect(() => () => source?.set(undefined), [source])
+  useLayoutEffect(() => {
+    source?.set({ segments, closed, open: replayOpen, visited: mounted, textSize, renderers, focusElapsed })
+  }, [source, segments, closed, replayOpen, mounted, textSize, renderers, focusElapsed])
+
+  const canReplay = hasProcess(timeline) || [...segments.values()].some(segment => hasProcess(segment.timeline))
+  const controls = [bodyId, ...[...segments.values()].map(segment => segment.id)].join(' ')
   return <section className="dsh-output-timeline" data-output-timeline={bodyId} data-output-text-size={textSize}>
     <style>{css}</style>
-    {closed && (hasProcess
-      ? <ProcessToggle buttonRef={button} bodyId={bodyId} open={replayOpen} toggle={() => {
+    {closed && (canReplay
+      ? <ProcessToggle buttonRef={button} bodyId={controls} open={replayOpen} toggle={() => {
         setMounted(true)
         setReplayOpen(!replayOpen)
       }}>{caption}</ProcessToggle>
       : elapsed !== undefined && <span className="dsh-output-process-caption">{caption}</span>)}
     {!closed && <LiveTurnProgress start={start} text={outputText} t={t} />}
     <div className="dsh-output-timeline-body" ref={body}>
-      <TimelineBody id={bodyId} open={!closed || replayOpen || hasVisibleMedia}>
-        {(!closed || mounted || hasVisibleMedia) && <TurnStageSummaries {...renderers} timeline={timeline} activity={activity}
-          closed={closed} mediaOnly={closed && !replayOpen && hasVisibleMedia} text={outputText} inspectCall={props.inspectCall} />}
+      <TimelineBody id={bodyId} open={!closed || replayOpen || media}>
+        {(!closed || mounted || media) && <TurnStageSummaries {...renderers} timeline={timeline} activity={activity}
+          closed={closed} mediaOnly={closed && !replayOpen && media} text={outputText} inspectCall={props.inspectCall} />}
       </TimelineBody>
     </div>
   </section>
@@ -151,5 +236,9 @@ export const TurnProcess = memo(function TurnProcess(props: Props) {
   const layout = props.useOutputPreferences(state => state.value.layout)
   const { location } = props.node
   const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
-  return layout === 'cards' && turn ? <TurnTimeline key={`${props.sessionId}:${props.node.data.turn}`} view={props} turn={turn} /> : null
+  if (layout !== 'cards' || !turn) return null
+  return props.node.kind === CONTINUATION_NODE
+    ? <ContinuationTimeline key={props.node.data.continuationId} continuationId={props.node.data.continuationId}
+      view={props} turn={turn.turn} />
+    : <TurnTimeline key={`${props.sessionId}:${props.node.data.turn}`} view={props} turn={turn} />
 })

@@ -1,4 +1,5 @@
 import type { AssistantChatData, ChatNode, ChatNodeStore, ToolCallBlock, ToolChatData, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { CONTINUATION_NODE, type ContinuationChatData } from './turn-continuations.ts'
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
 import { browserScreenshotOutput, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
@@ -165,26 +166,61 @@ function containsQuestion(call: ToolCallBlock): boolean {
 // This wire shape also covers kinds registered by newer hosts, such as question-reply.
 type OrderedChatNode = NonNullable<ReturnType<ChatNodeStore['get']>> & { kind: string; data: unknown }
 
-/** The Turn header can only project work before the first native interaction. */
-export function beforeNativeInteraction(nodes: ChatNodeStore, keys: readonly string[]) {
+const projectableKinds = new Set(['assistant-step', 'tool-call', 'context', 'model-retry'])
+
+export interface TimelineSlice {
+  keys: string[]
+  data: Set<unknown>
+  boundaryKey: string
+}
+
+function isNativeInteraction(node: OrderedChatNode | undefined): boolean {
+  if (node?.visibility !== 'visible') return false
+  return node.kind === 'steering' || node.kind === 'question-reply'
+    || node.kind === 'tool-call' && containsQuestion((node.data as ToolChatData).root)
+}
+
+function hasPendingQuestion(call: ToolCallBlock): boolean {
+  return call.name === 'ask_user_question' && toolPhase(call) !== 'result'
+    || (call.subCalls?.some(hasPendingQuestion) ?? false)
+}
+
+/** Preserve each native interaction and give the work on either side its own chronological seat. */
+export function splitTurnTimeline(nodes: ChatNodeStore, keys: readonly string[]) {
   const ordered = keys.map(key => nodes.get(key) as OrderedChatNode | undefined)
   const firstOutput = ordered.findIndex(node => node?.kind === 'turn-process') + 1
-  const boundary = ordered.findIndex((node, index) => {
-    if (index < firstOutput || node?.visibility !== 'visible') return false
-    if (node.kind === 'steering' || node.kind === 'question-reply') return true
-    // The host owns the composer and the transcript of both foreground and timed questions.
-    return node.kind === 'tool-call' && containsQuestion((node.data as ToolChatData).root)
-  })
+  const boundary = ordered.findIndex((node, index) => index >= firstOutput && isNativeInteraction(node))
   if (boundary === -1) return
-  const projectable = new Set(['assistant-step', 'tool-call', 'context', 'model-retry'])
-  const prefixKeys: string[] = []
-  const data = new Set<unknown>()
-  for (const [index, node] of ordered.slice(0, boundary).entries()) {
-    if (node === undefined || !projectable.has(node.kind)) continue
-    prefixKeys.push(keys[index]!)
-    data.add(node.data)
+
+  const prefix: TimelineSlice = { keys: [], data: new Set(), boundaryKey: keys[boundary]! }
+  const continuations = new Map<string, TimelineSlice>()
+  let current: TimelineSlice | undefined = prefix
+  let followingBoundary = prefix.boundaryKey
+  let activeAnchor: string | undefined
+  let waitingForQuestion = false
+  for (const [index, node] of ordered.entries()) {
+    if (node === undefined) continue
+    const key = keys[index]!
+    if (index >= boundary && isNativeInteraction(node)) {
+      current = undefined
+      followingBoundary = key
+      activeAnchor = undefined
+      waitingForQuestion = node.kind === 'tool-call' && hasPendingQuestion((node.data as ToolChatData).root)
+      continue
+    }
+    if (index > boundary && node.kind === CONTINUATION_NODE && current === undefined && node.visibility === 'visible') {
+      current = { keys: [], data: new Set(), boundaryKey: followingBoundary }
+      const { continuationId } = node.data as ContinuationChatData
+      continuations.set(continuationId, current)
+      activeAnchor = continuationId
+      continue
+    }
+    if (current && projectableKinds.has(node.kind)) {
+      current.keys.push(key)
+      current.data.add(node.data)
+    }
   }
-  return { keys: prefixKeys, data, boundaryKey: keys[boundary]! }
+  return { ...prefix, continuations, activeAnchor: waitingForQuestion ? undefined : activeAnchor }
 }
 
 type TimelineEvent = { time: number; seq: number; entry: Exclude<TimelineEntry, { kind: 'group' }> | ToolCallBlock }
