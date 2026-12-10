@@ -28,6 +28,53 @@ test('PowerShell details show a compact command or fall back to its description'
   expect(label({ description: '  读取\n  结果  ' })).toBe('读取 结果')
 })
 
+test('historical session receipts use public labels and preserve unreadable records as generic details', () => {
+  const t = (key: keyof typeof zh) => zh[key]
+  const historic = (name: string, value: string) => result(name, name, 10, { content: [{ type: 'text', text: value }] }).root
+  expect(toolDetailLabel(historic('session_list', '{"self":"private-id","sessions":[{"title":"private title"}],"truncated":false}'), t))
+    .toBe('已查看会话状态')
+  expect(toolDetailLabel(historic('session_read', '{"session_id":"private-id","turns":[{"text":"private reply"}],"total_turns":1,"truncated":false}'), t))
+    .toBe('已读取会话')
+  expect(toolDetailLabel(historic('session_send', '{"session_id":"private-id","delivered":true,"running":true}'), t))
+    .toBe('已向会话发送消息')
+  expect(toolDetailLabel(historic('session_send', '{"session_id":"private-id","delivered":false,"reason":"private diagnostic"}'), t))
+    .toBe('未能发送会话消息')
+  expect(toolDetailLabel(historic('session_send', '{"session_id":"private-id","delivered":true\n… (truncated)'), t))
+    .toBe('调用工具 session_send')
+  expect(toolDetailLabel(historic('session_send', '{"running":true}'), t)).toBe('调用工具 session_send')
+  expect(toolDetailLabel(historic('another_tool', '{"session_id":"private-id","delivered":true}'), t))
+    .toBe('调用工具 another_tool')
+})
+
+test('native wait statuses preserve chronology inside the same mixed activity group', () => {
+  const t = (key: keyof typeof zh) => zh[key]
+  const stamp = (id: string, op: string, status: string, time: number) =>
+    result(id, `session_${op}`, time, { meta: { sessionBridge: { v: 1, op, status } } })
+  const open = assistant(1, 5, '我会把这项检查交给另一个会话。')
+  const next = assistant(2, 70, '我继续核对读回的结果。')
+  const later = result('later', 'read', 80)
+  const calls = [result('command', 'bash', 10), stamp('send', 'send', 'accepted', 20),
+    stamp('timeout', 'wait', 'timeout', 30), stamp('input', 'wait', 'input-required', 40),
+    stamp('idle', 'wait', 'idle', 50), stamp('read', 'read', 'read', 60)]
+  const timeline = projectTimeline([later, ...calls.toReversed()], [open, next], [], [], null, false)
+  expect(timeline.entries).toMatchObject([
+    { kind: 'note' }, { kind: 'group', calls: calls.map(call => call.root) }, { kind: 'note' }, { kind: 'group', calls: [later.root] },
+  ])
+  const group = timeline.entries[1]!
+  if (group.kind !== 'group') throw new Error('Expected one mixed tool group')
+  expect(activityGroupLabel(group.calls, t)).toBe('运行了命令，跨会话协作')
+  expect(group.calls.map(call => toolDetailLabel(call, t))).toEqual([
+    '运行命令', '已向会话发送消息', '已等待会话 · 等待超时', '已等待会话 · 需要输入', '已等待会话 · 已空闲', '已读取会话',
+  ])
+  for (const meta of [
+    { sessionBridge: { v: 2, op: 'wait', status: 'idle' } },
+    { sessionBridge: { v: 1, op: 'send', status: 'idle' } },
+    { sessionBridge: { v: 1, op: 'wait', status: 'completed' } },
+  ]) {
+    expect(toolDetailLabel(result('bad', 'session_wait', 80, { meta }).root, t)).toBe('调用工具 session_wait')
+  }
+})
+
 test('contiguous tools group across context and reasoning, with the same sequence when replayed', () => {
   const file = result('file-a', 'read', 10)
   const next = result('file-b', 'read', 30)

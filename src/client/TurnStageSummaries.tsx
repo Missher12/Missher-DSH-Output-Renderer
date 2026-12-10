@@ -6,8 +6,8 @@ import { ProgressMarkdown } from './ReportedProgress.tsx'
 import { TimelineDisclosure } from './TimelineDisclosure.tsx'
 import type { readImageAttachments } from './read-image.ts'
 import {
-  activityFamily, activityGroupLabel, keepInCollapsedTimeline, toolAction, toolDetailLabel, toolFailed, toolResultText,
-  type ActivityFamily, type ActivityTitle, type Timeline, type TimelineEntry,
+  activityIcon, activityGroupLabel, keepInCollapsedTimeline, toolAction, toolDetailLabel, toolFailed, toolResultText,
+  type ActivitySymbol, type ActivityTitle, type Timeline, type TimelineEntry,
 } from './stage-summary.ts'
 
 const ACTIVITY_INTERVAL_MS = 900
@@ -37,13 +37,16 @@ function useActivityNote({ text, icon }: Caption): Caption {
   return note
 }
 
-const icons: Record<ActivityFamily | 'error', ReactNode> = {
+const icons: Record<ActivitySymbol | 'error', ReactNode> = {
   read: <><rect x="3" y="2" width="10" height="12" rx="1.5" /><path d="M6 5.5h4m-4 3h4m-4 3h2" /></>,
   find: <><circle cx="6.7" cy="6.7" r="3.7" /><path d="m9.5 9.5 3.4 3.4" /></>,
   command: <><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="m5 6 2 2-2 2m3.5 0H11" /></>,
   edit: <path d="M3 10.5 10.5 3a1.8 1.8 0 0 1 2.5 2.5L5.5 13l-3 .5.5-3ZM9.5 4l2.5 2.5" />,
   web: <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c3.3 3.1 3.3 7.9 0 11-3.3-3.1-3.3-7.9 0-11Z" /></>,
   browse: <><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" /><path d="M2 6h12" /></>,
+  session: <><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M5 6.5h6m-6 3h4" /></>,
+  send: <path d="M13.5 7.5a5.5 5 0 0 1-5.5 5c-.5 0-1 0-1.5-.2L3 13.5l.8-2.9A4.6 4.6 0 0 1 2.5 7.5a5.5 5 0 0 1 11 0Z" />,
+  wait: <><circle cx="8" cy="8" r="5.5" /><path d="M8 4.7V8l2 1.4" /></>,
   other: <path d="m8 2 1.4 4.4L14 8l-4.6 1.6L8 14 6.4 9.6 2 8l4.4-1.6L8 2Z" />,
   error: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.7m0 2.3h.01" /></>,
 }
@@ -88,9 +91,9 @@ type Props = {
 function ToolDetail({ call, text, inspectCall }: {
   call: ToolCallBlock
 } & Pick<Props, 'text' | 'inspectCall'>) {
-  const family = activityFamily(call.name)
+  const icon = activityIcon(call.name)
   const label = toolDetailLabel(call, text)
-  const content = <><ActivityIcon icon={family === 'web' ? 'find' : family} /><span>{label}</span></>
+  const content = <><ActivityIcon icon={icon === 'web' ? 'find' : icon} /><span>{label}</span></>
   return inspectCall
     ? <button type="button" className="dsh-output-activity-detail" onClick={() => inspectCall(call.callId)}>{content}</button>
     : <div className="dsh-output-activity-detail" title={label}>{content}</div>
@@ -132,7 +135,7 @@ const TimelineItem = memo(function TimelineItem({ entry, activity, text, renderI
       </article>
     }
     case 'group': {
-      const icon = activityFamily(entry.calls[0]!.name)
+      const icon = activityIcon(entry.calls[0]!.name)
       return <TimelineDisclosure className="dsh-output-activity-group" caption={activity ? <LiveCaption activity={activity} /> : <>
         <ActivityIcon icon={icon} /><span className="dsh-output-activity-summary">{activityGroupLabel(entry.calls, text)}</span>
       </>}>

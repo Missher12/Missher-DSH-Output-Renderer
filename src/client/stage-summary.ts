@@ -4,12 +4,14 @@ import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
 import { browserScreenshotOutput, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
 import { readImageAttachments } from './read-image.ts'
+import { sessionActivity, sessionResultLabel } from './session-activity.ts'
 import { readWebSearch } from './websearch.ts'
 
 type ContextData = ChatNode<'context'>['data']
 type RetryData = ChatNode<'model-retry'>['data']
 
-export type ActivityFamily = 'read' | 'find' | 'command' | 'edit' | 'web' | 'browse' | 'other'
+type ActivityFamily = 'read' | 'find' | 'command' | 'edit' | 'web' | 'browse' | 'session' | 'other'
+export type ActivitySymbol = ActivityFamily | 'send' | 'wait'
 type BrowserEndState = 'finished' | 'failed' | 'stopped'
 type BrowserEntry = {
   kind: 'browser'; id: string; state: 'running' | BrowserEndState
@@ -25,7 +27,7 @@ export type TimelineEntry =
 
 export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: string; text: string }
 export type Timeline = { entries: TimelineEntry[]; system: SystemEntry[] }
-export type ActivityTitle = { text: string; icon: ActivityFamily; groupId?: string }
+export type ActivityTitle = { text: string; icon: ActivitySymbol; groupId?: string }
 
 export function keepInCollapsedTimeline(entry: TimelineEntry): boolean {
   return entry.kind === 'browser'
@@ -47,7 +49,7 @@ export function toolFailed(call: ToolCallBlock): call is ToolResultNode {
     || (call.meta as { stopped?: unknown } | undefined)?.stopped === true)
 }
 
-export function activityFamily(name: string): ActivityFamily {
+function activityFamily(name: string): ActivityFamily {
   switch (name) {
     case 'read': return 'read'
     case 'grep':
@@ -59,13 +61,18 @@ export function activityFamily(name: string): ActivityFamily {
     case 'apply_patch': return 'edit'
     case 'web_search': return 'web'
     case 'web_fetch': return 'browse'
-    default: return 'other'
+    default: return sessionActivity(name) ? 'session' : 'other'
   }
+}
+
+export function activityIcon(name: string): ActivitySymbol {
+  return sessionActivity(name)?.icon ?? activityFamily(name)
 }
 
 const familyActions: Record<ActivityFamily, OutputKey> = {
   read: 'activityReadFile', find: 'activitySearchFiles', command: 'activityRunCommand',
   edit: 'activityEditFile', web: 'activitySearchWeb', browse: 'activityReadWeb', other: 'activityCallTool',
+  session: 'activityCallTool',
 }
 
 function argument(call: ToolCallBlock, ...keys: string[]): string | undefined {
@@ -78,7 +85,7 @@ function argument(call: ToolCallBlock, ...keys: string[]): string | undefined {
 export function toolAction(call: ToolCallBlock): OutputKey {
   if (call.name === 'read_image') return 'activityViewImage'
   if (call.name === 'ask_user_question') return 'activityAskQuestion'
-  return familyActions[activityFamily(call.name)]
+  return sessionActivity(call.name)?.action ?? familyActions[activityFamily(call.name)]
 }
 
 export function toolDetail(call: ToolCallBlock): string | undefined {
@@ -94,6 +101,7 @@ export function toolDetail(call: ToolCallBlock): string | undefined {
       return argument(call, 'query')
     }
     case 'browse': return argument(call, 'url')
+    case 'session': return undefined
     case 'other': return call.name || undefined
   }
 }
@@ -112,9 +120,17 @@ function fileName(path: string): string {
 }
 
 export function toolDetailLabel(call: ToolCallBlock, t: Translate): string {
-  const family = activityFamily(call.name)
   const phase = toolPhase(call)
   const action = t(toolAction(call))
+  const session = sessionActivity(call.name)
+  if (session) {
+    if ('kind' in call) {
+      const label = sessionResultLabel(session.op, call)
+      return label ? t(label) : `${t('activityCallTool')} ${call.name}`
+    }
+    return t(phase === 'preparing' ? 'activityPreparing' : 'activityRunning').replace('{action}', action)
+  }
+  const family = activityFamily(call.name)
   const detail = singleLine(toolDetail(call))
   if (family === 'command') return singleLine(toolCommand(call)) ?? detail ?? action
   if (family === 'web' || family === 'find') {
@@ -135,19 +151,24 @@ export function toolDetailLabel(call: ToolCallBlock, t: Translate): string {
 const groupLabels: Record<ActivityFamily, readonly [OutputKey, OutputKey]> = {
   read: ['groupReadOne', 'groupRead'], find: ['groupFindOne', 'groupFind'], command: ['groupCommandOne', 'groupCommand'],
   edit: ['groupEditOne', 'groupEdit'], web: ['webSearchDone', 'groupWeb'], browse: ['groupBrowseOne', 'groupBrowse'],
-  other: ['groupOtherOne', 'groupOther'],
+  other: ['groupOtherOne', 'groupOther'], session: ['groupSession', 'groupSession'],
 }
 
 export function activityGroupLabel(calls: readonly ToolCallBlock[], t: Translate): string {
   const counts = new Map<ActivityFamily, number>()
+  let firstSessionLabel: OutputKey | undefined
   for (const call of calls) {
-    if (toolPhase(call) !== 'result') continue
+    if (!('kind' in call)) continue
     const family = activityFamily(call.name)
+    const session = sessionActivity(call.name)
+    if (session && !counts.has(family)) firstSessionLabel = sessionResultLabel(session.op, call)
     counts.set(family, (counts.get(family) ?? 0) + 1)
   }
   if (!counts.size) return t('activityRunning').replace('{action}', t(toolAction(calls[0]!)))
-  return [...counts].map(([family, count]) => t(groupLabels[family][count === 1 ? 0 : 1])
-    .replace('{count}', String(count))).join(t('summaryActionSeparator'))
+  return [...counts].map(([family, count]) => {
+    const label = family === 'session' && count === 1 ? firstSessionLabel : undefined
+    return t(label ?? groupLabels[family][count === 1 ? 0 : 1]).replace('{count}', String(count))
+  }).join(t('summaryActionSeparator'))
 }
 
 function textParts(content: readonly unknown[] | undefined): string {
@@ -417,12 +438,14 @@ export function activeTimelineTitle(timeline: Timeline, assistant: AssistantChat
   const last = timeline.entries.at(-1)
   if (last?.kind === 'group') {
     const current = last.calls.findLast(call => toolPhase(call) !== 'result') ?? last.calls.at(-1)!
-    const icon = activityFamily(current.name)
+    const session = sessionActivity(current.name)
+    if (session && 'kind' in current) return
+    const icon = activityIcon(current.name)
     const action = t(toolPhase(current) === 'preparing' ? 'activityPreparing' : 'activityRunning')
       .replace('{action}', t(toolAction(current)))
     const detail = toolDetail(current)?.split(/\r?\n/u, 1)[0]?.trim()
     const label = detail && (icon === 'read' || icon === 'edit') ? fileName(detail) : detail
-    return { icon, groupId: last.id, text: label ? `${action} · ${label}` : reasoningTitle(assistant) ?? action }
+    return { icon, groupId: last.id, text: label ? `${action} · ${label}` : session ? action : reasoningTitle(assistant) ?? action }
   }
   // Images already show their own running state. Let the visible reply stream speak for itself.
   if (last?.kind === 'image' && toolPhase(last.call) !== 'result') return

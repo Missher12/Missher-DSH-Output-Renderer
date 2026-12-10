@@ -4,7 +4,9 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.10**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.11**。这是可卸载的插件，需要已有 DSH 宿主。
+
+**1.2.11** 在「简洁对话」中把 Session Bridge 的查询、发送、等待和读回收进相邻工具组。等待中的标题会实时更新，展开可查看每条记录，完成后可点「用时」回看。
 
 **1.2.10** 在中途追加消息、提问和回答之后继续使用简洁时间线。点顶部「用时」，按原顺序回看各段。
 
@@ -44,7 +46,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.10 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.10/missher-dsh-output-renderer-1.2.10.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.10/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.11 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/missher-dsh-output-renderer-1.2.11.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -54,7 +56,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.10.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.11.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

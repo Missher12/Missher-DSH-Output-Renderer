@@ -6,6 +6,8 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
+**1.2.11** displays Session Bridge status checks, sends, waits, and reads in the same concise activity groups as adjacent tools. The active title follows the current action. Expand each group for details or reopen it from the elapsed-time control after the turn.
+
 **1.2.10** continues the concise timeline after steering messages, questions, and answers. Open the elapsed-time control to review each segment in its original position.
 
 - **Web search source cards**: a root `web_search` call shows a source pill that is collapsed by default; click to expand three cards plus "more sources", then expand to all. It reads only persisted `meta.sources`, adds no search backend and fetches no favicons. Hosts without `tool.call.toolview` keep the native row; `web_fetch` and PTC child calls keep the generic presentation.
@@ -44,7 +46,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.10 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.10/missher-dsh-output-renderer-1.2.10.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.10/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.11 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/missher-dsh-output-renderer-1.2.11.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -54,7 +56,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.10.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.11.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

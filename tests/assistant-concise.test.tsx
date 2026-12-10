@@ -10,6 +10,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Assistant } from '../src/client/Assistant.tsx'
 import { TurnProcess } from '../src/client/TurnProcess.tsx'
+import { TurnStageSummaries } from '../src/client/TurnStageSummaries.tsx'
+import { activeTimelineTitle, projectTimeline } from '../src/client/stage-summary.ts'
 import { DEFAULTS, type Layout } from '../src/preferences.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -646,6 +648,40 @@ test.each(['steering', 'question-reply', 'question'] as const)('compact activity
   expect(continuation.querySelector('.dsh-output-timeline-disclosure')?.getAttribute('data-open')).toBe('true')
   expect(continuation.querySelector('[data-output-stage-note]')?.textContent).toBe('追加后的阶段旁白')
   expect(continuation.querySelector('.dsh-output-activity-group > button')?.textContent).toBe('运行了命令')
+})
+
+test('a cross-session wait keeps the same expandable group and replaces the live title with its receipt', async () => {
+  const inspectCall = vi.fn()
+  const text = (key: keyof typeof zh) => zh[key]
+  const tool = (name: string, time: number) => ({ phase: 'start', callId: name, name, time, subCalls: [] } as ToolChatData['root'])
+  const settle = (call: ToolChatData['root'], meta?: ToolResultNode['meta']) => ({
+    ...call, kind: 'tool-result', seq: call.time + 1, callTime: call.time, time: call.time + 1, content: [],
+    isError: false, call: null, meta,
+  } as ToolResultNode)
+  const command = settle(tool('bash', 10))
+  const sent = settle(tool('session_send', 20), { sessionBridge: { v: 1, op: 'send', status: 'accepted' } })
+  const wait = tool('session_wait', 30)
+  const show = (call: ToolChatData['root']) => {
+    const timeline = projectTimeline([command, sent, call].map(root => ({ root })), [], [], [], null, true)
+    return render(<TurnStageSummaries timeline={timeline} closed={false} activity={activeTimelineTitle(timeline, undefined, text)}
+      renderResponse={() => null} renderImage={() => <span />} text={text} inspectCall={inspectCall} />)
+  }
+  await show(wait)
+  const toggle = mount.querySelector<HTMLButtonElement>('.dsh-output-activity-group > button')!
+  expect(mount.querySelectorAll('[data-output-live-title]')).toHaveLength(1)
+  expect(toggle.querySelector('[data-output-live-title]')?.textContent).toBe('正在等待会话')
+  expect(toggle.querySelector('[data-output-activity-icon="wait"]')).not.toBeNull()
+  await act(() => toggle.click())
+  const rows = () => [...mount.querySelectorAll<HTMLButtonElement>('button.dsh-output-activity-detail')]
+  expect(rows().map(row => row.textContent)).toEqual(['运行命令', '已向会话发送消息', '正在等待会话'])
+  expect(rows().map(row => row.querySelector('svg')?.dataset.outputActivityIcon)).toEqual(['command', 'send', 'wait'])
+  await show(settle(wait, { sessionBridge: { v: 1, op: 'wait', status: 'input-required' } }))
+  expect(mount.querySelector('.dsh-output-activity-group > button')).toBe(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(mount.querySelector('[data-output-live-title]')).toBeNull()
+  expect(rows().at(-1)?.textContent).toBe('已等待会话 · 需要输入')
+  await act(() => rows().at(-1)!.click())
+  expect(inspectCall).toHaveBeenCalledExactlyOnceWith('session_wait')
 })
 
 test('a running tool takes over the bottom activity, keeps its disclosure, and settles in place', async () => {
