@@ -6,6 +6,8 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
+**1.2.12** fixes missing previews on some Ego Browser cards. When a script specifies a screenshot path without printing it, the card can show the image once DSH reads it. In a batch, an older image arriving late no longer replaces a newer preview.
+
 **1.2.11** displays Session Bridge status checks, sends, waits, and reads in the same concise activity groups as adjacent tools. The active title follows the current action. Expand each group for details or reopen it from the elapsed-time control after the turn.
 
 **1.2.10** continues the concise timeline after steering messages, questions, and answers. Open the elapsed-time control to review each segment in its original position.
@@ -42,11 +44,11 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 - Web search source cards appear only when the host declares `tool.call.toolview`; source titles and links stay plain text or safe http(s) links.
 - Code, tables, images and file actions use native host components. The process layout does not summarize or truncate answers. A checklist's output-complete state does not mean that a tool or task succeeded.
 - Frame-synchronized output uses `requestAnimationFrame` without a fixed 30/60 fps cap. Fade-in affects only arriving text. Reduced-motion settings are respected, and stopping, finishing or hiding the page clears buffers and animations.
-- The plugin does not change prompts, model parameters or generation speed. Actual frame rate depends on hardware, browser load and Markdown complexity; sustained full-refresh performance is not guaranteed.
+- The concise layout gives the model guidance on progress updates and browser previews. Model parameters stay unchanged. Actual frame rate depends on hardware, browser load and Markdown complexity.
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.11 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/missher-dsh-output-renderer-1.2.11.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.12 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/missher-dsh-output-renderer-1.2.12.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -56,7 +58,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.11.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.12.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -72,6 +74,7 @@ It reads existing assistant content for display, creates no separate session dat
 
 | Scope | Evidence and limits |
 | --- | --- |
+| `1.2.12` | Tested streaming, file reads, tool details and history in the concise layout on Intel macOS with the official DSH `0.3.0-rc.1` Web host in isolation and a simulated local model. See [validation notes](./VALIDATION.md). |
 | `1.0.7` | 148 tests, host and client type checks, and an isolated build. Completed replies release streaming listeners and retain the full text. |
 | Previous version `1.0.0` | Host/client type checks, 134 tests and an isolated build passed; no installation or real DSH page acceptance in this round. |
 | Local DSH `0.2.1-rc.4` (historical) | 0.2.3: host/client type checks, 131 tests, isolated build and mock group-DOM conclusion/single-thinking/retained-search checks passed; `tool.call.toolview` and the `turn-process` projection are implemented against this version's contract. Installed in the local `desktop` profile (0.2.3); conclusion behavior was confirmed on 0.2.1; the 0.2.3 collapsed search and retained sources were not separately re-tested in the real page. |

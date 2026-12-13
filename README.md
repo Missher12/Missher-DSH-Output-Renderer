@@ -4,7 +4,9 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.11**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.12**。这是可卸载的插件，需要已有 DSH 宿主。
+
+**1.2.12** 修复了部分 Ego Browser 操作卡片只显示动作、没有画面的问题。即使长脚本没有打印截图路径，只要脚本明确写出了保存位置，DSH 读入对应图片后就能显示预览。批量截图时，较早的图片晚到也不会覆盖新画面。
 
 **1.2.11** 在「简洁对话」中把 Session Bridge 的查询、发送、等待和读回收进相邻工具组。等待中的标题会实时更新，展开可查看每条记录，完成后可点「用时」回看。
 
@@ -42,11 +44,11 @@
 - Web 搜索来源卡片只在宿主声明 `tool.call.toolview` 时接管根 `web_search`；来源标题/链接按纯文本或 http(s) 外链处理。
 - 代码、表格、图片和文件操作复用宿主组件。深想简答不自动摘要或截断正文；任务清单的“输出完成”不表示工具或任务执行成功。
 - 刷新率同步使用 `requestAnimationFrame`，没有固定 30/60 fps 上限；新增文字淡入只作用于新到达的文字。遵循系统“减少动态效果”，停止、结束和后台切换会清理缓冲及动画。
-- 布局不改变提示词、模型参数或生成速度。实际帧率受硬件、浏览器和 Markdown 复杂度影响，不承诺持续满帧。
+- 简洁对话会向模型提供阶段汇报和浏览器预览提示。插件不调整模型参数。实际帧率受硬件、浏览器和 Markdown 复杂度影响。
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.11 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/missher-dsh-output-renderer-1.2.11.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.11/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.12 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/missher-dsh-output-renderer-1.2.12.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -56,7 +58,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.11.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.12.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -72,6 +74,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 | 检查范围 | 证据与限制 |
 | --- | --- |
+| `1.2.12` | Intel macOS，官方 DSH `0.3.0-rc.1` 隔离 Web 宿主。使用本地模拟模型，实测简洁对话的流式输出、读取文件、工具详情及历史回看。范围见 [验证记录](./VALIDATION.md)。 |
 | `1.0.7` | 148 项测试、双端类型检查和构建。验证已完成答复释放流式监听并保留完整正文。 |
 | 历史版本 `1.0.0` | 双端类型检查、134 项测试与隔离构建通过；本轮未安装、未运行真实 DSH 页面验收。 |
 | 本机 DSH `0.2.1-rc.4`（历史记录） | 0.2.3：双端类型检查、131 项测试、隔离构建和 mock 分组 DOM 的结论隐藏/单思考行/搜索胶囊保留检查通过；`tool.call.toolview` 与 `turn-process` 投影已按该版本契约实现。已安装到本机 `desktop` profile（0.2.3）；0.2.1 的结论行为已由用户确认，0.2.3 的搜索默认折叠和结论保留来源仍未在真实页面单独复测。 |
