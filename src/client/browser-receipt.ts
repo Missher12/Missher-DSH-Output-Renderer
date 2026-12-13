@@ -12,6 +12,44 @@ function isScreenshotPath(path: unknown): path is string {
     && !/[\u0000-\u001f]/u.test(path) && isAbsoluteWorkspacePath(path)
 }
 
+// A completed browser script can name its screenshots without logging the paths.
+// Only resolve literal destinations and simple const prefixes, never execute the script.
+export function declaredScreenshotPaths(command: string): string[] {
+  const [header, ...lines] = command.trimStart().split(/\r?\n/u)
+  const delimiter = /<<-?[ \t]*(['"]?)([$\w-]+)\1[ \t]*$/u.exec(header ?? '')?.[2]
+  if (!delimiter) return []
+  const end = lines.findIndex(line => line.trimStart() === delimiter)
+  if (end < 0) return []
+  const script = lines.slice(0, end).join('\n').replace(
+    /"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*/gu,
+    token => token.startsWith('/') || token.charCodeAt(0) === 96 ? token.replace(/[^\r\n]/gu, ' ') : token,
+  )
+  const stringValue = (literal: string): string | undefined => {
+    if (literal[0] === "'") return literal.includes('\\') ? undefined : literal.slice(1, -1)
+    try { return JSON.parse(literal) } catch { return undefined }
+  }
+  const constants = new Map<string, { value: string; offset: number } | undefined>()
+  for (const match of script.matchAll(
+    /^[ \t]*const[ \t]+([$A-Z_a-z][$\w]*)[ \t]*=[ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'[^'\r\n]*')[ \t]*;?[ \t]*$/gmu,
+  )) {
+    const name = match[1]!
+    const value = stringValue(match[2]!)
+    constants.set(name, constants.has(name) || value === undefined ? undefined : { value, offset: match.index! })
+  }
+  const destinations: string[] = []
+  for (const match of script.matchAll(
+    /^[ \t]*(?:(?:const|let)[ \t]+[$A-Z_a-z][$\w]*[ \t]*=[ \t]*)?await[ \t]+[$A-Z_a-z][$\w]*\.screenshot\s*\(\s*\{\s*path\s*:\s*(?:([$A-Z_a-z][$\w]*)\s*\+\s*)?("(?:\\[^\r\n]|[^"\\\r\n])*"|'[^'\r\n]*')[ \t]*(?=[,}])/gmu,
+  )) {
+    const [, name, literal] = match
+    const prefix = name ? constants.get(name) : undefined
+    if (name && (!prefix || prefix.offset >= match.index!)) continue
+    const suffix = stringValue(literal!)
+    const path = suffix === undefined ? undefined : (prefix?.value ?? '') + suffix
+    if (isScreenshotPath(path)) destinations.push(path)
+  }
+  return destinations
+}
+
 export function browserScreenshotOutput(command: string, output: string): string | undefined {
   return /\.screenshot\s*\(/u.test(command) ? output : undefined
 }

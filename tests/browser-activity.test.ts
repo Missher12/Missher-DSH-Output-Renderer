@@ -46,7 +46,11 @@ const t = (key: keyof typeof zh) => zh[key]
 function call(id: string, time: number, name: string, values: Record<string, string>,
   content?: ToolResultNode['content']): ToolChatData {
   const common = {
-    callId: id, time, name, args: { textPrefix: (key: string) => values[key] },
+    callId: id, time, name, args: {
+      text: (key: string) => values[key],
+      textPrefix: (key: string, limit: number) => values[key]?.slice(0, limit),
+      value: () => undefined, // DSH's value() is for non-string arguments.
+    },
   }
   return { root: (content
     ? { ...common, kind: 'tool-result', seq: time, callTime: time, content, isError: false }
@@ -115,4 +119,41 @@ test('standard Ego Browser output previews screenshots without a special receipt
     { command: 'ego-browser nodejs <<\'EOF\'\nawait task.finish({ keep: [] });\nEOF', description: '关闭任务' }, [])
   expect(timeline([...current.slice(0, -1), browser('retry', 40, '重新定位章节', '找到章节'), finish]).entries)
     .toMatchObject([{ kind: 'browser', id: 'browser:open', action: '重新定位章节', state: 'finished', preview: image }])
+})
+
+test('a batch that saves named screenshots with no printed paths keeps its latest committed frame', () => {
+  const command = [
+    "ego-browser nodejs <<'EOF'", 'const shots = "/tmp/browser review/";',
+    'const content = ' + JSON.stringify('content'.repeat(170)) + ';',
+    'await page.screenshot({ path: shots + "overview.png" });',
+    'await page.screenshot({', '  path: shots + "detail.png", fullPage: true', '});',
+    'console.log({ approved: 2 });', 'EOF',
+  ].join('\n')
+  const open = call('open', 10, 'bash', { command, description: '核对响应式页面' },
+    [{ type: 'text', text: '[stderr]\n{ approved: 2 }' }])
+  const earlier = read('earlier', 30, '/tmp/browser review/overview.png')
+  const absolute = read('latest', 20, 'detail.png', newerImage)
+  const withCanonicalPath = { root: { ...absolute.root, meta: { path: '/tmp/browser review/detail.png' } } as ToolResultNode }
+  const similar = read('unrelated', 40, '/tmp/unrelated/detail.png')
+  const recentAction = browser('next', 50, '切换深色主题')
+  expect(timeline([open, withCanonicalPath, earlier, similar, recentAction]).entries).toMatchObject([
+    { kind: 'browser', state: 'running', action: '切换深色主题', preview: newerImage },
+    { kind: 'image', call: { callId: 'unrelated' } },
+  ])
+  expect(timeline([open, withCanonicalPath, earlier, similar], false).entries[0])
+    .toMatchObject({ kind: 'browser', state: 'finished', preview: newerImage })
+})
+
+test('a commented screenshot or ordinary script output cannot absorb a separate image', () => {
+  const command = [
+    "ego-browser nodejs <<'EOF'", '/*',
+    'await page.screenshot({ path: "/tmp/never-taken.png" });', '*/',
+    "console.log('still browsing');", 'EOF',
+  ].join('\n')
+  const browsing = call('browse', 10, 'bash', { command }, [{ type: 'text', text: 'still browsing' }])
+  const unrelated = read('image', 20, '/tmp/never-taken.png')
+  expect(timeline([browsing, unrelated]).entries).toMatchObject([
+    { kind: 'browser' }, { kind: 'image', call: { callId: 'image' } },
+  ])
+  expect(timeline([browsing, unrelated]).entries[0]).not.toHaveProperty('preview')
 })

@@ -2,7 +2,7 @@ import type { AssistantChatData, ChatNode, ChatNodeStore, ToolCallBlock, ToolCha
 import { CONTINUATION_NODE, type ContinuationChatData } from './turn-continuations.ts'
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
-import { browserScreenshotOutput, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
+import { browserScreenshotOutput, declaredScreenshotPaths, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
 import { readImageAttachments } from './read-image.ts'
 import { sessionActivity, sessionResultLabel } from './session-activity.ts'
 import { readWebSearch } from './websearch.ts'
@@ -17,6 +17,7 @@ type BrowserEntry = {
   kind: 'browser'; id: string; state: 'running' | BrowserEndState
   callId: string; action?: string; preview?: ReturnType<typeof readImageAttachments>[number]
 }
+type BrowserCapture = { owner: BrowserEntry; order: number }
 export type TimelineEntry =
   | BrowserEntry
   | { kind: 'note'; id: string; text: string; running?: boolean }
@@ -308,7 +309,10 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
   events.sort((a, b) => a.time - b.time || a.seq - b.seq)
   const entries: TimelineEntry[] = []
   let browser: BrowserEntry | undefined
-  let pendingPreview: { path?: string; output?: string; owner: BrowserEntry } | undefined
+  let captureOrder = 0
+  const captures = new Map<string, BrowserCapture>()
+  const shown = new Map<BrowserEntry, number>()
+  let printedCapture: (BrowserCapture & { output: string }) | undefined
   for (const { entry } of events) {
     const call = 'id' in entry ? entry.kind === 'error' ? entry.call : undefined : entry
     const command = call && (call.name === 'bash' || call.name === 'pwsh') ? toolCommand(call) : undefined
@@ -330,10 +334,14 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
         } else if (toolFailed(call) || /^\[(?:exit code: (?!0\])[^\n]+|timed out after [^\n]+|killed by signal: [^\n]+)\]$/mu.test(output)) {
           browser.state = 'failed'
         } else {
-          const receipt = readBrowserReceipt(output, command)
-          const screenshotOutput = browserScreenshotOutput(command, output)
-          if (receipt.preview || screenshotOutput) {
-            pendingPreview = { path: receipt.preview, output: screenshotOutput, owner: browser }
+          const script = call.args?.text?.('command') ?? command
+          const receipt = readBrowserReceipt(output, script)
+          const paths = declaredScreenshotPaths(script)
+          if (receipt.preview) paths.push(receipt.preview)
+          for (const path of paths) captures.set(path, { owner: browser, order: ++captureOrder })
+          const screenshotOutput = browserScreenshotOutput(script, output)
+          if (screenshotOutput) {
+            printedCapture = { output: screenshotOutput, owner: browser, order: ++captureOrder }
           }
           if (receipt.finished) {
             browser.state = 'finished'
@@ -343,14 +351,26 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
       }
       continue
     }
-    if ('id' in entry && entry.kind === 'image' && pendingPreview) {
-      const path = argument(entry.call, 'file_path', 'path')
-      if (path && (path === pendingPreview.path || hasBrowserScreenshotPath(pendingPreview.output, path))) {
+    if ('id' in entry && entry.kind === 'image' && (captures.size || printedCapture)) {
+      const requested = argument(entry.call, 'file_path', 'path')
+      const canonical = 'kind' in entry.call ? (entry.call.meta as { path?: unknown } | undefined)?.path : undefined
+      const paths = [typeof canonical === 'string' ? canonical : undefined, requested]
+      const declared = paths.find(path => path !== undefined && captures.has(path))
+      const printed = printedCapture && paths.some(path => hasBrowserScreenshotPath(printedCapture?.output, path))
+        ? printedCapture : undefined
+      const capture = declared === undefined ? printed : captures.get(declared)
+      if (capture) {
         if (!('kind' in entry.call)) continue
         const preview = readImageAttachments(entry.call).at(-1)
-        if (preview) pendingPreview.owner.preview = preview
-        pendingPreview = undefined
-        if (preview) continue
+        if (preview) {
+          if (capture.order >= (shown.get(capture.owner) ?? 0)) {
+            capture.owner.preview = preview
+            shown.set(capture.owner, capture.order)
+          }
+          if (declared !== undefined) captures.delete(declared)
+          if (printed?.owner === capture.owner) printedCapture = undefined
+          continue
+        }
       }
     }
     if ('id' in entry) {
