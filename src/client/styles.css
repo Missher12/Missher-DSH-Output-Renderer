@@ -280,6 +280,38 @@ button.dsh-output-image-caption:hover { background: var(--dsw-alias-bg-layer-2);
 [data-output-timeline-image] .dsh-output-image-body { margin: 6px 0 0; padding: 0 0 3px; border: 0; }
 [data-output-timeline-image] .dsh-output-image-gallery :is(button, img) { border-radius: var(--dsw-radius-md, 8px); }
 [data-output-timeline-image] .dsh-output-image-gallery img { animation: dsh-output-activity-in .18s ease-out; }
+/* A long run uses native single-image viewers so portrait and landscape previews keep distinct widths. */
+[data-output-image-strip] {
+  --sz-40: 40px;
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-16: 16px;
+  --output-thumb-height: calc(2 * var(--sz-40) - var(--sp-4));
+}
+[data-output-image-strip] .dsh-output-image-caption { gap: var(--sp-8); }
+[data-output-image-strip] .dsh-output-image-body {
+  margin: var(--sp-8) 0 0 var(--sp-8);
+  padding: 0 0 var(--sp-4) var(--sp-16);
+  border-inline-start: 1px solid var(--output-timeline-rule);
+}
+[data-output-image-strip] .dsh-output-image-gallery { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.dsh-output-image-thumb {
+  flex: none;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: var(--output-thumb-height);
+}
+.dsh-output-image-thumb button[data-variant="single"] {
+  box-sizing: border-box;
+  width: 100% !important;
+  height: var(--output-thumb-height) !important;
+  min-width: 0;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.dsh-output-image-thumb button[data-variant="single"] img { object-fit: cover; }
 [data-output-media-card] .dsh-output-image-caption {
   color: var(--dsw-alias-label-primary);
   font-weight: 550;

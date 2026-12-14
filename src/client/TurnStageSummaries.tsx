@@ -4,7 +4,7 @@ import type { OutputInjected } from './Assistant.tsx'
 import { ImageActivity } from './ReadImage.tsx'
 import { ProgressMarkdown } from './ReportedProgress.tsx'
 import { TimelineDisclosure } from './TimelineDisclosure.tsx'
-import type { readImageAttachments } from './read-image.ts'
+import type { Attachment } from './read-image.ts'
 import {
   activityIcon, activityGroupLabel, keepInCollapsedTimeline, toolAction, toolDetailLabel, toolFailed, toolResultText,
   type ActivitySymbol, type ActivityTitle, type Timeline, type TimelineEntry,
@@ -83,8 +83,8 @@ type Props = {
   activity?: ActivityTitle
   text: OutputInjected['outputText']
   renderResponse: (assistant: AssistantChatData) => ReactNode
-  renderImage: (call: ToolCallBlock) => ReturnType<typeof ImageActivity>
-  renderBrowserPreview?: (preview: ReturnType<typeof readImageAttachments>[number]) => ReactNode
+  renderImage: (call: ToolCallBlock, strip?: Attachment[]) => ReturnType<typeof ImageActivity>
+  renderBrowserPreview?: (preview: Attachment) => ReactNode
   inspectCall?: (callId: string) => void
 }
 
@@ -109,7 +109,7 @@ const TimelineItem = memo(function TimelineItem({ entry, activity, text, renderI
     case 'response':
       return renderResponse(entry.assistant)
     case 'image':
-      return renderImage(entry.call)
+      return renderImage(entry.call, entry.strip)
     case 'browser': {
       const status = text(entry.state === 'running' ? 'browserRunning' : entry.state === 'finished'
         ? 'browserFinished' : entry.state === 'failed' ? 'browserFailed' : 'browserStopped')

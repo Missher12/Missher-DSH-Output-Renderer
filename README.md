@@ -4,7 +4,9 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.2.12**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.0**。这是可卸载的插件，需要已有 DSH 宿主。
+
+**1.3.0** 「简洁对话」中连续查看 4 张及以上图片时，缩略图会按查看顺序等高排列，窗口较窄时自动换行。点击标题收起整组，点任意缩略图查看原图。1～3 张图片沿用原来的卡片。
 
 **1.2.12** 修复了部分 Ego Browser 操作卡片只显示动作、没有画面的问题。即使长脚本没有打印截图路径，只要脚本明确写出了保存位置，DSH 读入对应图片后就能显示预览。批量截图时，较早的图片晚到也不会覆盖新画面。
 
@@ -48,7 +50,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.2.12 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/missher-dsh-output-renderer-1.2.12.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.0 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.0/missher-dsh-output-renderer-1.3.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.0/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -58,7 +60,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.12.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.0.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -74,6 +76,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 | 检查范围 | 证据与限制 |
 | --- | --- |
+| `1.3.0` | 在 Intel macOS 的官方 DSH `0.3.0-rc.1` 隔离 Web 宿主中，用本地模拟模型驱动宿主读取十张图片，验证分组、折叠、放大、历史回看及明暗窄屏显示。 |
 | `1.2.12` | Intel macOS，官方 DSH `0.3.0-rc.1` 隔离 Web 宿主。使用本地模拟模型，实测简洁对话的流式输出、读取文件、工具详情及历史回看。范围见 [验证记录](./VALIDATION.md)。 |
 | `1.0.7` | 148 项测试、双端类型检查和构建。验证已完成答复释放流式监听并保留完整正文。 |
 | 历史版本 `1.0.0` | 双端类型检查、134 项测试与隔离构建通过；本轮未安装、未运行真实 DSH 页面验收。 |

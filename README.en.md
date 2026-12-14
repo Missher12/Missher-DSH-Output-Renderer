@@ -6,6 +6,8 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
+**1.3.0** In the concise layout, viewing four or more images in a row creates a strip of equal-height thumbnails. It wraps on narrow screens. Click the heading to collapse the group or a thumbnail to open the original. One to three images keep their existing cards.
+
 **1.2.12** fixes missing previews on some Ego Browser cards. When a script specifies a screenshot path without printing it, the card can show the image once DSH reads it. In a batch, an older image arriving late no longer replaces a newer preview.
 
 **1.2.11** displays Session Bridge status checks, sends, waits, and reads in the same concise activity groups as adjacent tools. The active title follows the current action. Expand each group for details or reopen it from the elapsed-time control after the turn.
@@ -48,7 +50,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.2.12 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/missher-dsh-output-renderer-1.2.12.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.2.12/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.0 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.0/missher-dsh-output-renderer-1.3.0.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.0/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -58,7 +60,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.2.12.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.0.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -74,6 +76,7 @@ It reads existing assistant content for display, creates no separate session dat
 
 | Scope | Evidence and limits |
 | --- | --- |
+| `1.3.0` | Tested ten image reads, folding, full-size preview, history and responsive layouts in both themes on the isolated official DSH `0.3.0-rc.1` Web host on Intel macOS with a simulated local model. |
 | `1.2.12` | Tested streaming, file reads, tool details and history in the concise layout on Intel macOS with the official DSH `0.3.0-rc.1` Web host in isolation and a simulated local model. See [validation notes](./VALIDATION.md). |
 | `1.0.7` | 148 tests, host and client type checks, and an isolated build. Completed replies release streaming listeners and retain the full text. |
 | Previous version `1.0.0` | Host/client type checks, 134 tests and an isolated build passed; no installation or real DSH page acceptance in this round. |

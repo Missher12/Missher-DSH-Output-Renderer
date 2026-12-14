@@ -176,3 +176,31 @@ test('a late native reply still has a continuation after the reply', () => {
   const nextState = continuationDefinition.start({}, nextMatch, reader)
   expect(build({ key: 'not-another', id: 'assistant:1:5', start: nextMatch, state: nextState })).toBeNull()
 })
+
+test('only contiguous successful image previews share a strip, in call order and before timeline filtering', () => {
+  const image = (n: number) => ({ type: 'image' as const, attachment: {
+    attachmentId: String(n), mediaType: 'image/png' as const, width: 390, height: 780, bytes: 1000,
+  } })
+  const view = (n: number, count = 1) => result(String(n), 'read_image', n,
+    { content: Array.from({ length: count }, (_, i) => image(n + i)) })
+  const run = [view(1), view(2), view(3), view(4)]
+  const project = (items: ToolChatData[], steps: AssistantChatData[] = []) =>
+    projectTimeline([...items].reverse(), steps, [context(2)], [], null, false).entries
+  expect(project(run.slice(0, 3))).toHaveLength(3)
+  for (const items of [run, [view(1, 4)], [view(1, 2), view(3, 2)]]) {
+    const entries = project(items)
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ id: 'tool:1', strip: [1, 2, 3, 4].map(n => image(n).attachment) })
+  }
+  for (const boundary of [
+    result('tool', 'read', 5), result('failed', 'read_image', 5, { isError: true }),
+    result('empty', 'read_image', 5), result('diagnostic', 'read_image', 5,
+      { content: [image(5), { type: 'text', text: '图片仅部分加载' }] }),
+    { root: { name: 'read_image', time: 5, callId: 'pending', phase: 'running' } as ToolCallBlock },
+  ]) {
+    const entries = project([...run, boundary, view(6), view(7)])
+    expect(entries.map(e => e.id)).toEqual(['tool:1', expect.any(String), 'tool:6', 'tool:7'])
+  }
+  expect(project([...run, view(6, 4)], [step(5, 5, [{ kind: 'text', text: '下一组' }])])
+    .map(e => e.id)).toEqual(['tool:1', 'step:5', 'tool:6'])
+})

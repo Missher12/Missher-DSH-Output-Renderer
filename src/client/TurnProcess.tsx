@@ -187,7 +187,7 @@ function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
     return {
       renderBrowserPreview: attachment => <SessionImageGallery {...gallery}
         images={[{ attachment }]} fallback={<span className="dsh-output-image-detail">{outputText('imagesUnavailable')}</span>} />,
-      renderImage: call => <ImageActivity {...gallery} callId={call.callId} t={outputText}
+      renderImage: (call, strip) => <ImageActivity {...gallery} strip={strip} callId={call.callId} t={outputText}
         cardMode={closed ? 'compact' : 'expanded'} toolName={call.name} phase={toolPhase(call)} block={call} />,
       renderResponse: assistant => <Assistant {...props} inTimeline groupPart="response"
         node={{ ...node, kind: 'assistant-step', data: assistant }} />,

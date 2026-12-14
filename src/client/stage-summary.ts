@@ -3,7 +3,7 @@ import { CONTINUATION_NODE, type ContinuationChatData } from './turn-continuatio
 import { PROGRESS_TOOL, reportedProgress } from '../progress-report.ts'
 import type { OutputKey, Translate } from './locales.ts'
 import { browserScreenshotOutput, declaredScreenshotPaths, hasBrowserScreenshotPath, isBrowserCommand, readBrowserReceipt } from './browser-receipt.ts'
-import { readImageAttachments } from './read-image.ts'
+import { imageResultText, readImageAttachments, type Attachment } from './read-image.ts'
 import { sessionActivity, sessionResultLabel } from './session-activity.ts'
 import { readWebSearch } from './websearch.ts'
 
@@ -15,15 +15,18 @@ export type ActivitySymbol = ActivityFamily | 'send' | 'wait'
 type BrowserEndState = 'finished' | 'failed' | 'stopped'
 type BrowserEntry = {
   kind: 'browser'; id: string; state: 'running' | BrowserEndState
-  callId: string; action?: string; preview?: ReturnType<typeof readImageAttachments>[number]
+  callId: string; action?: string; preview?: Attachment
 }
 type BrowserCapture = { owner: BrowserEntry; order: number }
+const IMAGE_STRIP_MIN = 4
+type ImageEntry = { kind: 'image'; id: string; call: ToolCallBlock; strip?: Attachment[] }
 export type TimelineEntry =
   | BrowserEntry
   | { kind: 'note'; id: string; text: string; running?: boolean }
   | { kind: 'response'; id: string; assistant: AssistantChatData }
   | { kind: 'group'; id: string; calls: ToolCallBlock[] }
-  | { kind: 'image' | 'error'; id: string; call: ToolCallBlock }
+  | ImageEntry
+  | { kind: 'error'; id: string; call: ToolCallBlock }
   | { kind: 'retry'; id: string }
 
 export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: string; text: string }
@@ -313,7 +316,18 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
   const captures = new Map<string, BrowserCapture>()
   const shown = new Map<BrowserEntry, number>()
   let printedCapture: (BrowserCapture & { output: string }) | undefined
+  // Group before the elapsed-time filter can hide the notes and tools separating two runs.
+  const pendingImages: ImageEntry[] = []
+  let previews: Attachment[] = []
+  function finishImages() {
+    if (!pendingImages.length) return
+    if (previews.length >= IMAGE_STRIP_MIN) entries.push({ ...pendingImages[0], strip: previews })
+    else entries.push(...pendingImages)
+    pendingImages.length = 0
+    previews = []
+  }
   for (const { entry } of events) {
+    if (!('id' in entry && entry.kind === 'image')) finishImages()
     const call = 'id' in entry ? entry.kind === 'error' ? entry.call : undefined : entry
     const command = call && (call.name === 'bash' || call.name === 'pwsh') ? toolCommand(call) : undefined
     if (call && command && isBrowserCommand(call.name, command)) {
@@ -360,6 +374,7 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
         ? printedCapture : undefined
       const capture = declared === undefined ? printed : captures.get(declared)
       if (capture) {
+        finishImages()
         if (!('kind' in entry.call)) continue
         const preview = readImageAttachments(entry.call).at(-1)
         if (preview) {
@@ -373,6 +388,18 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
         }
       }
     }
+    if ('id' in entry && entry.kind === 'image') {
+      const { call } = entry
+      if ('kind' in call && !call.error?.reason) {
+        const images = readImageAttachments(call)
+        if (images.length && !imageResultText(call.content, true)) {
+          pendingImages.push(entry)
+          previews.push(...images)
+          continue
+        }
+      }
+      finishImages()
+    }
     if ('id' in entry) {
       entries.push(entry)
     } else {
@@ -382,6 +409,7 @@ export function projectTimeline(tools: readonly ToolChatData[], assistants: read
       else entries.push({ kind: 'group', id: `group:${previous?.id ?? 'start'}`, calls: [entry] })
     }
   }
+  finishImages()
   if (browser?.state === 'running' && (!live || browserEnd)) browser.state = browserEnd ?? 'finished'
   return { entries, system: system.sort((a, b) => a.time - b.time).map(({ entry }) => entry) }
 }

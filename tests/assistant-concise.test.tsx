@@ -774,3 +774,44 @@ test('a running tool takes over the bottom activity, keeps its disclosure, and s
     vi.useRealTimers()
   }
 })
+
+test('ten consecutive image reads share a collapsible strip with one native viewer per thumbnail', async () => {
+  const open = vi.fn()
+  const base = props({ blocks: [], renderMessageImages: ({ images }) => {
+    const id = images[0].attachment.attachmentId
+    return <button data-variant="single" onClick={() => open(id)}>{id}</button>
+  } })
+  const photos = Array.from({ length: 10 }, (_, i) => ({ root: {
+    kind: 'tool-result', name: 'read_image', callId: 'read-' + i, time: 200 + i, seq: i,
+    content: [{ type: 'text', text: '<path>photo.png</path>\n<type>image</type>\n<content>\nPNG\n</content>' },
+      { type: 'image', attachment: { attachmentId: 'img-' + i, mediaType: 'image/png',
+        width: i === 3 ? 1100 : 390, height: 780, bytes: 1024 } }], subCalls: [],
+  } as unknown as ToolResultNode }))
+  const tools = createSnapshotStore<ToolChatData[]>(photos)
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { turnDataSource: (_turn: number, kind: string) => kind === 'tool-call' ? tools : empty } } as unknown as ChatSnapshot
+  const show = (closed: boolean) => <TurnProcess {...({
+    ...base, node: { ...base.node, kind: 'turn-process', data: process(2), location: { kind: 'turn', turn: {
+      ...base.node.location.turn, status: closed ? 'closed' : 'open', start: { time: 100 },
+      end: closed ? { time: 2500, data: { reason: { kind: 'completed' } } } : undefined,
+    } } }, useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat), t: () => '秒',
+  } as ComponentProps<typeof TurnProcess>)} />
+  await render(show(false))
+  expect(mount.querySelectorAll('[data-output-entry="image"]')).toHaveLength(1)
+  const strip = mount.querySelector<HTMLElement>('[data-output-image-strip]')!
+  expect(strip.hasAttribute('data-output-media-card')).toBe(false)
+  const title = strip.querySelector<HTMLButtonElement>('.dsh-output-image-caption')!
+  expect(title.textContent).toBe('已查看 10 张图像')
+  expect(title.getAttribute('aria-expanded')).toBe('true')
+  const thumbs = strip.querySelectorAll<HTMLButtonElement>('.dsh-output-image-gallery button')
+  expect(Array.from(thumbs, t => t.textContent)).toEqual(photos.map((_, i) => 'img-' + i))
+  await act(async () => thumbs[9].click())
+  expect(open).toHaveBeenCalledWith('img-9')
+  await act(async () => title.click())
+  await render(show(true))
+  expect(mount.querySelector('[data-output-image-strip]')).toBe(strip)
+  expect(title.getAttribute('aria-expanded')).toBe('false')
+  expect(thumbs[0].closest('[inert]')).not.toBeNull()
+  await act(async () => title.click())
+  expect(thumbs[0].closest('[inert]')).toBeNull()
+})

@@ -1,7 +1,21 @@
 import type { AssistantBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { Translate } from './locales.ts'
 
-type Attachment = Extract<AssistantBlock, { kind: 'image' }>['attachment']
+export type Attachment = Extract<AssistantBlock, { kind: 'image' }>['attachment']
+
+// The transport envelope repeats facts already displayed by the gallery.
+const IMAGE_ENVELOPE = /^<path>[^\n]*<\/path>\n<type>image<\/type>\n<content>\n[\s\S]*\n<\/content>$/u
+
+export function imageResultText(content: readonly unknown[] | undefined, hasImages: boolean): string {
+  const lines: string[] = []
+  for (const part of content ?? []) {
+    if (typeof part !== 'object' || part === null || !('type' in part) || part.type !== 'text'
+      || !('text' in part) || typeof part.text !== 'string') continue
+    if (hasImages && IMAGE_ENVELOPE.test(part.text)) continue
+    lines.push(part.text)
+  }
+  return lines.join('\n').trim()
+}
 
 function isAttachment(value: unknown): value is Attachment {
   if (typeof value !== 'object' || value === null) return false
