@@ -9,7 +9,11 @@ import { zh } from '../src/client/locales.ts'
 vi.mock('../src/client/stream.tsx', () => ({ StreamMarkdown: ({ text }: { text: string }) => <p>{text}</p> }))
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Button: ({ children, disabled }: { children: ReactNode; disabled?: boolean }) => <button disabled={disabled}>{children}</button>,
-  Tag: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  IconCheckOutlineMedium: () => <svg />,
+  SegmentedControl: ({ label, options, value, disabled }: { label: string; value: string; disabled: boolean
+    options: { label: string; value: string }[] }) =>
+    <div role="tablist" aria-label={label}>{options.map(item =>
+      <button key={item.value} role="tab" aria-selected={value === item.value} disabled={disabled}>{item.label}</button>)}</div>,
 }))
 
 type Props = ComponentProps<typeof Settings>
@@ -93,4 +97,25 @@ test.each(['reader', 'process', 'checklist'] as const)('%s still previews the re
     expect(html).toContain(zh.verificationNote)
     expect(html).not.toContain(zh.note)
   }
+})
+
+test.each(['reader', 'cards', 'process', 'checklist'] as const)('%s uses native choices and a single linked preview', layout => {
+  const html = renderSettings({ value: { ...DEFAULTS, layout, textSize: 'large', density: 'tight' } })
+  expect(html).not.toMatch(/<(select|details)\b|role="combobox"|aria-haspopup="listbox"/u)
+  expect(html.match(/type="radio"/gu)).toHaveLength(6)
+  expect(html.match(/checked=""/gu)).toHaveLength(2)
+  expect(html).toContain('data-choice="' + layout + '"><input')
+  expect(html.indexOf(zh.layout)).toBeLessThan(html.indexOf(zh.previewSample))
+  expect(html.indexOf(zh.previewSample)).toBeLessThan(html.indexOf(zh.reading))
+  expect(html.match(/role="tablist"/gu)).toHaveLength(layout === 'cards' ? 3 : 2)
+  expect(html.includes('aria-label="' + zh.searchSources + '"')).toBe(layout === 'cards')
+  expect(html).toContain('aria-selected="true">16 px</button>')
+  expect(html).toContain('aria-selected="true">' + zh.tight + '</button>')
+  expect(html).toContain('data-output-density="tight" data-output-text-size="large"')
+})
+
+test('read-only output preferences lock both radio groups and the native segments', () => {
+  const html = renderSettings({ writable: false, value: { ...DEFAULTS, layout: 'cards' } })
+  expect(html.match(/<fieldset disabled=""/gu)).toHaveLength(2)
+  expect(html.match(/role="tab"[^>]+disabled=""/gu)).toHaveLength(7)
 })

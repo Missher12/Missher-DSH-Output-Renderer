@@ -375,91 +375,168 @@ html[data-dsh-output-renderer="checklist"] [data-chat-group-key] [data-chat-flow
 html[data-dsh-output-renderer="checklist"] [data-chat-group-key] [data-chat-flow-kind="tool-call"]:not(:has(.dsh-output-websearch)),
 .dsh-output-preview-process[data-output-layout="checklist"] .dsh-output-preview-tools { padding: 8px 12px; border-radius: var(--dsw-radius-sm); background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, var(--dsw-alias-bg-layer-1)); }
 
-.dsh-output-settings { color: var(--dsw-alias-label-primary); min-width: 0; padding: 0 2px 24px; container-type: inline-size; }
-.dsh-output-settings-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 6px; }
-.dsh-output-settings h2 { font-size: 18px; font-weight: 500; margin: 0; }
-.dsh-output-intro { font-size: 13px; line-height: 1.7; margin: 0 0 20px; color: var(--dsw-alias-label-secondary); }
-.dsh-output-settings fieldset { min-width: 0; padding: 0; border: 0; margin: 0 0 20px; }
-.dsh-output-settings legend { margin-bottom: 12px; font-size: 13px; line-height: 1.5; font-weight: 500; }
-.dsh-output-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: 1fr; gap: 12px; }
-.dsh-output-settings .dsh-output-choice { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); box-shadow: none; min-width: 0; height: auto; align-items: stretch; justify-content: flex-start; display: flex; flex-direction: column; gap: 6px; padding: 14px; text-align: left; white-space: normal; }
-.dsh-output-options .dsh-output-choice { display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center; gap: 14px; min-height: 96px; }
-.dsh-output-choice-copy { min-width: 0; display: grid; gap: 4px; }
-/* Keep CJK words whole while there is room: balanced or greedy breaking can otherwise split a
-   short term such as "编号" across two lines inside a settings card. Narrow containers reset this
-   below so a long run can never overflow a very small column. */
-.dsh-output-settings .dsh-output-description { word-break: keep-all; }
-.dsh-output-settings button[aria-pressed="true"] { border-color: var(--dsw-alias-link); background: color-mix(in srgb, var(--dsw-alias-link) 6%, var(--dsw-alias-bg-layer-1)); }
-.dsh-output-settings button:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 3px; }
-.dsh-output-settings .dsh-output-choice[aria-pressed="true"] { border-color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.dsh-output-choice-name { font-size: 13px; line-height: 1.5; font-weight: 500; }
-.dsh-output-description { font-size: 13px; color: var(--dsw-alias-label-secondary); line-height: 1.7; }
-.dsh-output-motions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.dsh-output-mini { box-sizing: border-box; min-height: 32px; display: grid; align-content: center; gap: 6px; width: 100%; padding: 4px 0; }
-.dsh-output-mini i { display: block; height: 3px; width: 88%; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-border-l2); }
-.dsh-output-mini i:first-child { width: 55%; }
-.dsh-output-mini i:last-child { width: 72%; }
-/* Concise-chat sketch: one short state row, then two plain answer lines — no card fill. */
-[data-choice="cards"] .dsh-output-mini { gap: 3px; }
-[data-choice="cards"] .dsh-output-mini i { height: 3px; background: var(--dsw-alias-border-l2); }
-[data-choice="cards"] .dsh-output-mini i:first-child { width: 40%; background: var(--dsw-alias-label-secondary); }
-[data-choice="cards"] .dsh-output-mini i:nth-child(2) { width: 92%; }
-[data-choice="cards"] .dsh-output-mini i:last-child { width: 64%; }
-[data-choice="process"] .dsh-output-mini { padding-left: 8px; border-left: 2px solid var(--dsw-alias-border-l2); }
-[data-choice="process"] .dsh-output-mini i:last-child { width: 45%; background: var(--dsw-alias-label-secondary); }
-[data-choice="checklist"] .dsh-output-mini { padding-left: 12px; }
-[data-choice="checklist"] .dsh-output-mini i { position: relative; }
-[data-choice="checklist"] .dsh-output-mini i::before { content: ''; position: absolute; left: -12px; top: -1px; width: 5px; height: 5px; border-radius: 1px; background: var(--dsw-alias-border-l2); }
-.dsh-output-fields { margin: 24px 0; }
-.dsh-output-fields .dsh-output-field { display: grid; grid-template-columns: minmax(min(5em, 45%), 1fr) minmax(0, auto); align-items: center; gap: 8px 16px; border: 0; margin: 0; padding: 12px 0; font-size: 13px; line-height: 1.5; }
-.dsh-output-fields .dsh-output-field + .dsh-output-field { border-top: 0.5px solid var(--dsw-alias-border-l3); }
-.dsh-output-field > * { min-width: 0; max-width: 100%; }
-.dsh-output-field > :last-child { justify-self: end; }
-.dsh-output-field .dsh-output-description { margin: 4px 0 0; }
-.dsh-output-work-steps { display: grid; grid-template-columns: minmax(min(5em, 45%), 1fr) minmax(0, auto); align-items: center; gap: 8px 16px; padding-block: 8px; }
-.dsh-output-work-steps .dsh-output-description { margin: 3px 0 0; overflow-wrap: anywhere; }
-.dsh-output-work-steps > button { min-width: 0; height: auto; min-height: 32px; white-space: normal; }
-.dsh-output-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.dsh-output-settings-status { font-size: 12px; line-height: 1.7; color: var(--dsw-alias-label-secondary); }
+/* Output appearance shares the host's settings pane and its single scroll container. */
+.dsh-output-settings, .dsh-output-work-steps {
+  --sz-16: 16px; --sz-24: 24px; --sz-32: 32px; --sz-40: 40px;
+  --sp-0: 0px; --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px; --sp-24: 24px; --sp-32: 32px;
+  --r-group: 16px; --r-group-row: calc(var(--r-group) - var(--sp-4));
+  --r-card: 16px; --r-card-inner: calc(var(--r-card) - var(--sp-12));
+  --r-ctl: 8px; --r-ctl-inner: calc(var(--r-ctl) - var(--sp-4));
+  --lh-label: 24px; --ico-first-label: calc((var(--lh-label) - var(--sz-16)) / 2);
+  --output-group-bg: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 55%, var(--dsw-alias-bg-layer-1));
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: var(--lh-label);
+  overflow-wrap: anywhere;
+}
+.dsh-output-settings { container: output-settings / inline-size; }
+.dsh-output-settings :is(fieldset, legend, h2, h3) { min-inline-size: 0; padding: 0; border: 0; margin: 0; }
+.dsh-output-settings :is(fieldset, .dsh-output-reading) { margin-block-start: var(--sp-24); }
+.dsh-output-settings .dsh-output-settings-header + fieldset { margin-block-start: var(--sp-16); }
+.dsh-output-settings-header, .dsh-output-preview-header {
+  display: flex; align-items: center; gap: var(--sp-4) var(--sp-12); flex-wrap: wrap;
+}
+.dsh-output-settings h2 { font-size: 20px; line-height: 32px; font-weight: 600; }
+.dsh-output-settings-status { margin-inline-start: auto; }
+.dsh-output-settings-status, .dsh-output-description, .dsh-output-preview-state {
+  font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-tertiary);
+}
 .dsh-output-settings-status[data-error] { color: var(--dsw-alias-state-error-primary); }
-.dsh-output-preview { margin: 24px 0 12px; }
-.dsh-output-preview-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; font-size: 13px; }
+.dsh-output-settings :is(legend, h3), .dsh-output-preview-header {
+  font-size: 13px; line-height: 20px; font-weight: 500; margin-block-end: var(--sp-8);
+}
+.dsh-output-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); }
+.dsh-output-choice {
+  box-sizing: border-box; position: relative; display: flex; gap: var(--sp-12); align-items: flex-start;
+  min-width: 0; padding: var(--sp-12); cursor: pointer;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--r-card);
+  background: var(--output-group-bg);
+}
+.dsh-output-choice > input {
+  position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit;
+}
+.dsh-output-choice:has(input:disabled) { opacity: .55; cursor: default; }
+.dsh-output-choice:has(input:enabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-output-choice:has(input:checked) {
+  border: 1.5px solid var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-output-choice:has(input:focus-visible), .dsh-output-settings button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-link); outline-offset: 2px;
+}
+.dsh-output-choice-copy { flex: 1; min-width: 0; }
+.dsh-output-choice-name {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8);
+  font-size: 14px; font-weight: 500; line-height: var(--lh-label);
+}
+.dsh-output-choice-name svg { margin-top: var(--ico-first-label); flex: none; visibility: hidden; }
+.dsh-output-choice:has(input:checked) svg { visibility: visible; }
+.dsh-output-description { display: block; margin: var(--sp-4) 0 0; }
+.dsh-output-settings > .dsh-output-description { margin-top: var(--sp-8); }
+.dsh-output-mini {
+  box-sizing: border-box; display: grid; align-content: center; gap: var(--sp-4); flex: none;
+  width: var(--sz-40); height: var(--sz-32); padding: var(--sp-4); margin-top: var(--sp-4);
+  background: var(--dsw-alias-bg-module-platform); border-radius: var(--r-card-inner);
+}
+.dsh-output-mini i { height: 2px; border-radius: 2px; background: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); }
+.dsh-output-mini i:first-child { width: 72%; background: var(--dsw-alias-label-primary); }
+.dsh-output-mini i:last-child { width: 60%; }
+[data-choice="cards"] .dsh-output-mini i:first-child { width: 45%; }
+[data-choice="cards"] .dsh-output-mini i:last-child { width: 80%; }
+[data-choice="process"] .dsh-output-mini i:first-child { background: var(--dsw-alias-label-tertiary); }
+[data-choice="process"] .dsh-output-mini i:last-child { width: 52%; background: var(--dsw-alias-label-primary); }
+[data-choice="checklist"] .dsh-output-mini i { margin-left: var(--sp-8); position: relative; }
+[data-choice="checklist"] .dsh-output-mini i::before {
+  content: ''; position: absolute; right: calc(100% + var(--sp-4)); width: var(--sp-4); height: 100%; background: currentColor;
+}
+[data-choice="smooth"] .dsh-output-mini i { width: 100%; }
+[data-choice="smooth"] .dsh-output-mini i:last-child { width: 56%; border-inline-end: 2px solid currentColor; }
+[data-choice="fade"] .dsh-output-mini i { width: 92%; background: currentColor; }
+[data-choice="fade"] .dsh-output-mini i:nth-child(2) { opacity: .55; }
+[data-choice="fade"] .dsh-output-mini i:last-child { width: 68%; opacity: .25; }
+
+.dsh-output-preview, .dsh-output-fields {
+  background: var(--output-group-bg); border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--r-group);
+}
+.dsh-output-preview { margin-top: var(--sp-12); padding: var(--sp-16); }
+.dsh-output-preview[data-density="tight"] { padding: var(--sp-12); }
+.dsh-output-preview-header > button, .dsh-output-work-steps > button {
+  margin-inline-start: auto; min-width: 0; min-height: var(--sz-32); height: auto; padding: var(--sp-4) var(--sp-12);
+  border: 1px solid var(--dsw-alias-border-l2);
+  line-height: 20px; font-size: 13px; white-space: normal; border-radius: var(--r-ctl);
+}
+.dsh-output-preview-state { font-weight: 400; }
+.dsh-output-preview .dsh-output-summary { margin: 0; }
+.dsh-output-preview .dsh-output-websearch-globe {
+  width: var(--sz-24); height: var(--sz-24); background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary); border: 0;
+}
+.dsh-output-preview .dsh-output-websearch-globe svg { width: var(--sz-16); height: var(--sz-16); }
+.dsh-output-preview :is(.dsh-output-websearch-stack, .dsh-output-websearch-fav) { display: none; }
 .dsh-output-preview .dsh-output-reasoning > p { margin: 0; font-size: calc(var(--output-size) - 1px); }
-.dsh-output-preview-process { display: grid; gap: 20px; margin-bottom: 24px; }
-.dsh-output-preview-tools { margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--dsw-alias-label-secondary); }
-.dsh-output-preview-tools summary { cursor: pointer; }
-.dsh-output-preview-tools p { margin: 8px 0 0; }
-@container (max-width: 460px) {
-  .dsh-output-options, .dsh-output-motions { grid-template-columns: minmax(0,1fr); }
-  /* A single narrow column must be free to break anywhere; whole CJK words would overflow it. */
-  .dsh-output-settings .dsh-output-description { word-break: normal; }
+.dsh-output-preview-process { display: grid; gap: var(--sp-12); margin-bottom: var(--sp-16); }
+.dsh-output-preview-tools { margin: var(--sp-8) 0 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.dsh-output-preview .dsh-output-checklist-step, .dsh-output-preview-process[data-output-layout="checklist"] .dsh-output-preview-tools {
+  margin-left: 0; padding-inline-start: var(--sp-24);
 }
-@container (max-width: 320px) {
-  .dsh-output-fields .dsh-output-field { column-gap: 8px; }
-  .dsh-output-options .dsh-output-choice { grid-template-columns: 36px minmax(0,1fr); gap: 10px; padding: 12px; }
-  .dsh-output-preview-header { flex-wrap: wrap; }
+.dsh-output-preview .dsh-output-step-mark { width: var(--sz-16); height: var(--sz-16); top: var(--sp-4); }
+.dsh-output-fields { padding: var(--sp-4); }
+.dsh-output-field, .dsh-output-work-steps {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-16);
+  padding: var(--sp-8) var(--sp-12); font-weight: 500; border-radius: var(--r-group-row);
 }
-/* Below this width the decorative thumbnail, its gap and the card padding leave the copy under
-   ~8 CJK characters — the state measured at a 101 px settings column inside a 390 px viewport.
-   The thumbnail stacks above the copy instead of holding a text column, and every padding this
-   plugin owns is reduced. Nothing is clipped and no host rule is overridden outside this container. */
-@container (max-width: 200px) {
-  .dsh-output-settings-header { gap: 4px 8px; }
-  .dsh-output-settings-header > * { min-width: 0; }
-  .dsh-output-settings h2, .dsh-output-settings-status { overflow-wrap: break-word; }
-  .dsh-output-settings .dsh-output-choice { min-height: 0; padding: 10px; }
-  .dsh-output-options .dsh-output-choice { grid-template-columns: minmax(0,1fr); gap: 8px; }
-  .dsh-output-mini { min-height: 24px; padding: 2px 0; }
-  .dsh-output-choice-copy { gap: 2px; }
-  .dsh-output-choice-name, .dsh-output-description { overflow-wrap: break-word; }
-  .dsh-output-fields .dsh-output-field { padding: 10px 0; overflow-wrap: anywhere; }
-  /* The status capsule is `nowrap` by host design; in this column it must wrap to stay readable. */
-  .dsh-output-fields .dsh-output-field > :last-child { max-width: 100%; min-width: 0; white-space: normal; }
-  .dsh-output-controls { gap: 6px; }
-  /* A wrapped label must grow its control instead of overflowing the fixed control height. */
-  .dsh-output-controls > * { height: auto; min-height: 28px; max-width: 100%; min-width: 0; white-space: normal; }
-  .dsh-output-preview-header { gap: 6px; margin-bottom: 12px; }
-  .dsh-output-preview-header > * { max-width: 100%; min-width: 0; }
+.dsh-output-work-steps { padding-inline: 0; }
+.dsh-output-work-steps .dsh-output-description { font-weight: 400; }
+.dsh-output-field + .dsh-output-field::before {
+  content: ''; position: absolute; inset: 0 var(--sp-12) auto; height: 1px; background: var(--dsw-alias-border-l1);
+}
+.dsh-output-field > span { min-width: 0; }
+.dsh-output-field .dsh-output-segments {
+  --segment-gap: var(--sp-4);
+  display: inline-grid; box-sizing: border-box; gap: var(--segment-gap); padding: var(--sp-4);
+  height: var(--sz-32); max-width: 58%; min-width: 0; border-radius: var(--r-ctl);
+  background: var(--dsw-alias-bg-module-platform); grid-auto-columns: minmax(0, 1fr);
+}
+.dsh-output-segments [role="tab"] {
+  display: flex; align-items: center; justify-content: center; height: var(--sz-24); padding: 0 var(--sp-12);
+  min-width: 0; font-size: 13px; line-height: 20px; border-radius: var(--r-ctl-inner);
+}
+/* Keep the host's keyboard navigation and moving indicator, with the same inset as the tabs. */
+.dsh-output-segments > span[aria-hidden] {
+  --dsw-elevation-soft: none;
+  box-sizing: border-box; height: var(--sz-24); border-radius: var(--r-ctl-inner);
+  width: calc((100% - var(--sp-8) - var(--segment-gap) * (var(--dsh-segment-count) - 1)) / var(--dsh-segment-count));
+  transform: translateX(calc(var(--dsh-segment-index) * (100% + var(--segment-gap))));
+  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
+}
+@container output-settings (max-width: 440px) {
+  .dsh-output-options { grid-template-columns: minmax(0, 1fr); }
+  .dsh-output-field .dsh-output-segments { --segment-gap: var(--sp-0); max-width: 55%; }
+  .dsh-output-segments [role="tab"] { padding: 0 var(--sp-8); font-size: 12px; }
+  .dsh-output-preview-header { gap: var(--sp-4) var(--sp-8); }
+}
+@container output-settings (max-width: 352px) {
+  .dsh-output-field { gap: var(--sp-8); padding-inline: var(--sp-8); }
+  .dsh-output-field + .dsh-output-field::before { inset-inline: var(--sp-8); }
+  .dsh-output-field .dsh-output-segments { max-width: calc(100% - 5em); }
+  .dsh-output-segments [role="tab"] { padding: 0 var(--sp-4); }
+  .dsh-output-preview { padding: var(--sp-12); }
+}
+@container output-settings (max-width: 260px) {
+  .dsh-output-field .dsh-output-segments { max-width: 68%; }
+  .dsh-output-segments [role="tab"] { padding: 0; white-space: normal; line-height: 12px; }
+  .dsh-output-preview-header > button { margin-inline-start: 0; }
+}
+@container output-settings (max-width: 200px) {
+  .dsh-output-mini { display: none; }
+  .dsh-output-field { padding-inline: 0; gap: var(--sp-4); }
+  .dsh-output-field .dsh-output-segments {
+    grid-auto-flow: row; height: auto; grid-auto-columns: minmax(0, 1fr); max-width: 55%; flex: 1 0 55%;
+  }
+  .dsh-output-segments > span[aria-hidden] { display: none; }
+  .dsh-output-segments [role="tab"] { height: auto; min-height: var(--sz-24); overflow-wrap: anywhere; }
+  .dsh-output-segments [aria-selected="true"] { background: var(--dsw-alias-bg-layer-1); }
 }
 @media (prefers-reduced-motion: reduce) { .dsh-output-fade-layer { display: none; } .dsh-output-thinking-arrow { transition: none; } }
 

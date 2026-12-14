@@ -281,8 +281,7 @@ test('the settings page registers on its own without a chat declaration', () => 
   expect(document.documentElement.hasAttribute(MARKER)).toBe(false)
 })
 
-test('the original work-steps row is shadowed only while chat and the output settings page are available', () => {
-  const general = 'settings.general.item'
+test.each(['settings.general.item', 'settings.general.group.display.item'])('work-steps lifecycle in %s', general => {
   const settings = 'settings.section'
   const chat = 'conversation.chat.node'
   const created = host()

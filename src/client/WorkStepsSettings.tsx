@@ -7,7 +7,13 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ENTRY_ID } from '../preferences.ts'
 import { NS } from './locales.ts'
 
-const GENERAL_SETTINGS = 'settings.general.item'
+// DSH 0.3 moved the native row to the display group, retaining the original row contract.
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotMap {
+    'settings.general.group.display.item': SlotMap['settings.general.item']
+  }
+}
+const WORK_STEP_SLOTS = ['settings.general.item', 'settings.general.group.display.item'] as const
 const SETTINGS_SECTION = 'settings.section'
 const WORK_STEPS = 'transcript-view'
 
@@ -33,7 +39,7 @@ function WorkStepsSettings({ t }: PropsLocale<typeof NS>) {
         {t(openFailed ? 'openOutputAppearanceFallback' : 'workStepsManagedByOutputAppearance')}
       </p>
     </div>
-    <Button type="button" variant="outline" size="sm" onClick={openOutputAppearance}>
+    <Button type="button" variant="ghost" size="sm" onClick={openOutputAppearance}>
       {t('openOutputAppearance')}
     </Button>
   </div>
@@ -43,10 +49,10 @@ function WorkStepsSettings({ t }: PropsLocale<typeof NS>) {
 export function installWorkStepsSettings(ctx: Context): () => void {
   const slots = ctx.slots
   if (typeof slots.entries !== 'function' || typeof slots.subscribe !== 'function') return () => {}
-  return slots.inject(GENERAL_SETTINGS, () => {
+  const disposers = WORK_STEP_SLOTS.map(slot => slots.inject(slot, () => {
     let unregister: (() => void) | undefined
     const sync = (): void => {
-      const workSteps = slots.entries(GENERAL_SETTINGS).filter(entry => entry.options.id === WORK_STEPS)
+      const workSteps = slots.entries(slot).filter(entry => entry.options.id === WORK_STEPS)
       const native = workSteps.find(entry => (entry.options.priority ?? 0) === 0)
       const hasOutputAppearance = slots.entries(SETTINGS_SECTION).some(entry => entry.options.id === ENTRY_ID)
       if (!native || !hasOutputAppearance) {
@@ -57,10 +63,10 @@ export function installWorkStepsSettings(ctx: Context): () => void {
       }
       if (unregister || workSteps.some(entry => (entry.options.priority ?? 0) < 0)) return
       unregister = slots.register({
-        name: GENERAL_SETTINGS, id: WORK_STEPS, order: native.options.order ?? 0, priority: -10, locale: NS,
+        name: slot, id: WORK_STEPS, order: native.options.order ?? 0, priority: -10, locale: NS,
       }, WorkStepsSettings)
     }
-    const unwatch = slots.subscribe(GENERAL_SETTINGS, sync)
+    const unwatch = slots.subscribe(slot, sync)
     const unwatchSection = slots.subscribe(SETTINGS_SECTION, sync)
     sync()
     return () => {
@@ -68,5 +74,6 @@ export function installWorkStepsSettings(ctx: Context): () => void {
       unwatchSection()
       unregister?.()
     }
-  })
+  }))
+  return () => { for (const dispose of disposers) dispose() }
 }
