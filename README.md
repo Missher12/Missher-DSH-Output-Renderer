@@ -4,7 +4,11 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.1**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.2**。这是可卸载的插件，需要已有 DSH 宿主。
+
+**已支持最新版 DSH（0.3.0-rc.2）**。该版本为 [DSH 官方预发布版](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)。本次在 Intel Mac 上验证了四种回复布局、阅读偏好保存和两种流式效果的重播。
+
+**1.3.2** 在「设置 → 输出外观」切换布局时，回复示例会显示当前布局名称和默认展开方式。搜索来源、内容间距和正文字号采用圆角分段控件。窄窗口下，布局选项会排成一列。
 
 **1.3.1** 打开「设置 → 输出外观」，可以在同一处选择回复布局、调整阅读偏好并重播流式效果。DSH 0.3 的「通用设置 → 工作步骤」也能直接进入这个页面。
 
@@ -52,7 +56,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.1 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.1/missher-dsh-output-renderer-1.3.1.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.1/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.2 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/missher-dsh-output-renderer-1.3.2.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -62,7 +66,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.1.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.2.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -78,6 +82,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 | 检查范围 | 证据与限制 |
 | --- | --- |
+| `1.3.2` | 在 Intel macOS 的 DSH 0.3.0-rc.2 预发布版中验证了设置、键盘切换、明暗主题、窄屏和保存后重载。聊天回归使用本地模拟模型，未覆盖其他平台。 |
 | `1.3.1` | 在 Intel macOS 的官方 DSH `0.3.0-rc.1` 和 `0.3.0-rc.2` 隔离 Web 宿主验证了新版设置。用本地模拟模型在 rc.2 验证了流式回复、读文件分组、历史回看和会话面板展开。 |
 | `1.3.0` | 在 Intel macOS 的官方 DSH `0.3.0-rc.1` 隔离 Web 宿主中，用本地模拟模型驱动宿主读取十张图片，验证分组、折叠、放大、历史回看及明暗窄屏显示。 |
 | `1.2.12` | Intel macOS，官方 DSH `0.3.0-rc.1` 隔离 Web 宿主。使用本地模拟模型，实测简洁对话的流式输出、读取文件、工具详情及历史回看。范围见 [验证记录](./VALIDATION.md)。 |

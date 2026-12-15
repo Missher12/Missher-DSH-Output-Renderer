@@ -94,7 +94,7 @@ export function Settings({ useOutputPreferences, setPreference, t }: Props) {
       <div className="dsh-output-preview-header">
         <span>{t('previewSample')}</span>
         <span className="dsh-output-preview-state" title={t(concise ? 'thinkingHintConcise' : 'thinkingHint')}>
-          {t('thinking')} · {t(concise ? 'collapsedDefault' : 'alwaysOpen')}
+          {t(state.value.layout)} · {t(concise ? 'collapsedDefault' : 'alwaysOpen')}
         </span>
         <Button type="button" variant="ghost" size="sm" onClick={replay}>{t('replay')}</Button>
       </div>

@@ -7,7 +7,7 @@
 <p>让回答、思考过程和搜索来源各有清楚的位置。</p>
 
 <p>
-  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.1-4D6BFE?style=flat-square" alt="版本: 1.3.1"></a>
+  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.2"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.2-4D6BFE?style=flat-square" alt="版本: 1.3.2"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-%E4%B8%AD%E6%96%87-4D6BFE?style=flat-square" alt="文档: 中文"></a>
 </p>
 
@@ -18,9 +18,11 @@
 ---
 
 <!-- current-source -->
-当前版本为 **1.3.1** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.1/missher-dsh-output-renderer-1.3.1.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.1/SHA256SUMS)
+**已支持最新版 DSH（0.3.0-rc.2）**。该版本为 [DSH 官方预发布版](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)。本次在 Intel Mac 上验证了四种回复布局、阅读偏好保存和两种流式效果的重播。
 
-在「设置 → 输出外观」选择回复布局、调整字号和间距，直接重播流式效果。DSH 0.3 的「通用设置 → 工作步骤」也能打开这个页面。
+当前版本为 **1.3.2** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/missher-dsh-output-renderer-1.3.2.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/SHA256SUMS)
+
+**1.3.2** 在「设置 → 输出外观」切换布局时，回复示例会显示当前布局名称和默认展开方式。搜索来源、内容间距和正文字号采用圆角分段控件。窄窗口下，布局选项会排成一列。
 <!-- /current-source -->
 
 ## 功能一览
@@ -34,7 +36,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.1) 下载对应版本的 `.tgz` 安装包。
+1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.2) 下载对应版本的 `.tgz` 安装包。
 2. 在 DSH **插件 → 添加插件** 中选择下载的文件，安装并启用；按宿主提示重新加载或正常重启。
 3. 打开 **设置 → 输出外观**，选择适合自己的阅读布局。
 
