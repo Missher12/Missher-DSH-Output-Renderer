@@ -34,7 +34,8 @@ export class FrameText {
 
   update(text: string, running: boolean, motion: Motion, reduced = false): void {
     if (this.disposed) return
-    const appended = text.startsWith(this.target)
+    // V8 can compare a sliced UTF-16 prefix in bulk, including a trailing high surrogate.
+    const appended = text.slice(0, this.target.length) === this.target
     const changed = text !== this.target
     this.target = text
     this.running = running

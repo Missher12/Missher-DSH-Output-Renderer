@@ -6,9 +6,11 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
-**Output Renderer 1.3.2 supports the latest DSH release, [0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2).** This DSH build is a prerelease. We verified all four layouts, saved preferences and both streaming previews on an Intel Mac.
+**Output Renderer 1.3.3 supports the DSH 0.3.0-rc.4 prerelease.** We verified streaming replies, tool details, history and follow-up messages in an isolated Web host on Intel macOS.
 
-The preview now shows the selected layout and whether work steps start collapsed. Reading preferences use pill-shaped controls. Layout choices stack in narrow windows.
+**1.3.3** reduces repeated prefix checks as long replies arrive. For 65,536 UTF-16 units replayed in 256-unit chunks, median CPU time for frame scheduling and Markdown parsing fell by about 5–6%. Ordinary messages changed little and some ran slightly slower. The measurement excludes model latency, network time and painting.
+
+**1.3.2** The preview now shows the selected layout and whether work steps start collapsed. Reading preferences use pill-shaped controls. Layout choices stack in narrow windows.
 
 **1.3.1** Choose a reply layout, adjust reading preferences and replay the streaming preview in Output Appearance. The work steps entry in DSH 0.3 general settings now opens the same page.
 
@@ -56,7 +58,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.2 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/missher-dsh-output-renderer-1.3.2.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.2/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.3 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/missher-dsh-output-renderer-1.3.3.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -66,7 +68,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.2.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.3.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -82,6 +84,7 @@ It reads existing assistant content for display, creates no separate session dat
 
 | Scope | Evidence and limits |
 | --- | --- |
+| `1.3.3` | Tested long replies, Chinese text, combining marks, emoji, fenced code, tool details and history on an isolated DSH 0.3.0-rc.4 Web host with a local simulated model. |
 | `1.3.2` | Verified settings, keyboard navigation, light and dark themes, narrow windows and persistence on the DSH 0.3.0-rc.2 prerelease on Intel macOS. Chat checks used a simulated local model. Other platforms were not tested. |
 | `1.3.1` | Verified settings on isolated official DSH `0.3.0-rc.1` and `0.3.0-rc.2` Web hosts on Intel macOS. A local simulated model drove streaming, grouped file reads and history checks on rc.2. Session panel folding was tested with synthetic activities. |
 | `1.3.0` | Tested ten image reads, folding, full-size preview, history and responsive layouts in both themes on the isolated official DSH `0.3.0-rc.1` Web host on Intel macOS with a simulated local model. |

@@ -183,3 +183,22 @@ test('a synchronous subscriber can dispose or enqueue fresh text without leaking
     expect(clock.callbacks.size).toBe(0)
   }
 })
+
+test.each(['fade', 'smooth'] as const)('%s checks the complete UTF-16 prefix and flushes corrections synchronously', motion => {
+  const prefix = '中文 👩🏽‍💻\r\n'.repeat(512) + '~~~js\n'
+  const { stream, clock, output } = fixture(prefix)
+  stream.update(prefix + '\ud83d', true, motion)
+  stream.update(prefix + '👋\n~~~', true, motion)
+  expect(output).toEqual([])
+  expect(clock.callbacks.size).toBe(1)
+  const corrected = prefix + '👀\n~~~元'
+  stream.update(corrected, true, motion)
+  expect(output).toEqual([corrected])
+  expect(clock.callbacks.size).toBe(0)
+  stream.update(prefix, true, motion)
+  expect(output).toEqual([corrected, prefix])
+  stream.update(prefix + '结束', false, motion)
+  clock.advance(100)
+  expect(output.at(-1)).toBe(prefix + '结束')
+  expect(clock.callbacks.size).toBe(0)
+})
