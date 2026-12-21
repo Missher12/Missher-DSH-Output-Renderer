@@ -6,7 +6,7 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
-**Output Renderer 1.3.3 supports the DSH 0.3.0-rc.4 prerelease.** We verified streaming replies, tool details, history and follow-up messages in an isolated Web host on Intel macOS.
+**Output Renderer 1.3.4 supports the DSH 0.3.0-rc.4 prerelease.** We verified streaming replies, tool details, history and follow-up messages in an isolated Web host on Intel macOS.
 
 **1.3.3** reduces repeated prefix checks as long replies arrive. For 65,536 UTF-16 units replayed in 256-unit chunks, median CPU time for frame scheduling and Markdown parsing fell by about 5–6%. Ordinary messages changed little and some ran slightly slower. The measurement excludes model latency, network time and painting.
 
@@ -58,7 +58,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.3 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/missher-dsh-output-renderer-1.3.3.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.4 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/missher-dsh-output-renderer-1.3.4.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -68,7 +68,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.3.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.4.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

@@ -4,7 +4,7 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.3**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.4**。这是可卸载的插件，需要已有 DSH 宿主。
 
 **适配 DSH 0.3.0-rc.4 预发布版**。在 Intel macOS 的隔离 Web 宿主上验证了流式回复、工具详情、历史回看和续聊。
 
@@ -58,7 +58,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.3 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/missher-dsh-output-renderer-1.3.3.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.4 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/missher-dsh-output-renderer-1.3.4.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -68,7 +68,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.3.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.4.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 

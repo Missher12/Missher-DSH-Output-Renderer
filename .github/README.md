@@ -7,7 +7,7 @@
 <p>让回答、思考过程和搜索来源各有清楚的位置。</p>
 
 <p>
-  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.3"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.3-4D6BFE?style=flat-square" alt="版本: 1.3.3"></a>
+  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.4"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.4-4D6BFE?style=flat-square" alt="版本: 1.3.4"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-%E4%B8%AD%E6%96%87-4D6BFE?style=flat-square" alt="文档: 中文"></a>
 </p>
 
@@ -20,7 +20,7 @@
 <!-- current-source -->
 **适配 DSH 0.3.0-rc.4 预发布版**。在 Intel macOS 的隔离 Web 宿主上验证了流式回复、工具详情、历史回看和续聊。
 
-当前版本为 **1.3.3** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/missher-dsh-output-renderer-1.3.3.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.3/SHA256SUMS)
+当前版本为 **1.3.4** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/missher-dsh-output-renderer-1.3.4.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.4/SHA256SUMS)
 
 **1.3.3** 减少了长回复分片到达时重复核对已有文字的开销。65,536 个 UTF-16 单元按每片 256 个单元回放时，流式调度与 Markdown 解析合计的 CPU 耗时中位数下降约 5%～6%。普通消息差异很小，部分样本略慢。这个数字不含模型等待、网络传输和页面绘制。
 <!-- /current-source -->
@@ -36,7 +36,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.3) 下载对应版本的 `.tgz` 安装包。
+1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.4) 下载对应版本的 `.tgz` 安装包。
 2. 在 DSH **插件 → 添加插件** 中选择下载的文件，安装并启用；按宿主提示重新加载或正常重启。
 3. 打开 **设置 → 输出外观**，选择适合自己的阅读布局。
 
