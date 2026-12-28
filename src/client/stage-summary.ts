@@ -29,7 +29,7 @@ export type TimelineEntry =
   | { kind: 'error'; id: string; call: ToolCallBlock }
   | { kind: 'retry'; id: string }
 
-export type SystemEntry = { id: string; label: 'context' | 'thinking'; name?: string; text: string }
+export type SystemEntry = { id: string; label: 'context' | 'thinking' | 'prompt'; name?: string; text: string }
 export type Timeline = { entries: TimelineEntry[]; system: SystemEntry[] }
 export type ActivityTitle = { text: string; icon: ActivitySymbol; groupId?: string }
 
@@ -211,7 +211,7 @@ function hasPendingQuestion(call: ToolCallBlock): boolean {
 }
 
 /** Preserve each native interaction and give the work on either side its own chronological seat. */
-export function splitTurnTimeline(nodes: ChatNodeStore, keys: readonly string[]) {
+export function splitTurnTimeline(nodes: ChatNodeStore, keys: readonly string[], updates?: ReadonlyMap<string, unknown>) {
   const ordered = keys.map(key => nodes.get(key) as OrderedChatNode | undefined)
   const firstOutput = ordered.findIndex(node => node?.kind === 'turn-process') + 1
   const boundary = ordered.findIndex((node, index) => index >= firstOutput && isNativeInteraction(node))
@@ -240,7 +240,10 @@ export function splitTurnTimeline(nodes: ChatNodeStore, keys: readonly string[])
       activeAnchor = continuationId
       continue
     }
-    if (current && projectableKinds.has(node.kind)) {
+    if (updates?.has(key)) {
+      // Updates between an input and the next continuation have no public row.
+      (current ?? prefix).keys.push(key)
+    } else if (current && projectableKinds.has(node.kind)) {
       current.keys.push(key)
       current.data.add(node.data)
     }

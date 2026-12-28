@@ -8,6 +8,7 @@ import { SessionImageGallery } from './SessionImageGallery.tsx'
 import { duration, LiveTurnProgress } from './LiveTurnProgress.tsx'
 import { TimelineBody, TimelineChevron } from './TimelineDisclosure.tsx'
 import { TurnStageSummaries } from './TurnStageSummaries.tsx'
+import { usePromptUpdates, withPromptUpdates } from './prompt-updates.ts'
 import { CONTINUATION_NODE } from './turn-continuations.ts'
 import { activeTimelineTitle, splitTurnTimeline, createTimelineProjector, keepInCollapsedTimeline, projectTimeline, toolPhase, turnAnswerStep, type ActivityTitle, type Timeline, type TimelineSlice } from './stage-summary.ts'
 
@@ -22,7 +23,8 @@ function chatSeatKey(key: string): string {
 }
 
 /** De-duplicate the prefix. Native input and everything that follows it stay at their own seats. */
-function projectedSeatStyles(turn: number, timelineId: string, prefix: TimelineSlice | undefined, kind = 'turn-process'): string {
+function projectedSeatStyles(turn: number, timelineId: string, prefix: TimelineSlice | undefined, kind = 'turn-process',
+  updates?: ReadonlyMap<string, unknown>): string {
   const seat = `[data-chat-turn="${turn}"]`
   const control = `${seat}[data-chat-flow-kind="${kind}"]`
   const flow = `html[data-dsh-output-renderer="cards"] :is([data-slot="conversation.chat.flow"], [data-chat-flow]):has(> ${control} [data-output-timeline="${timelineId}"])`
@@ -31,7 +33,8 @@ function projectedSeatStyles(turn: number, timelineId: string, prefix: TimelineS
   const answer = '.dsh-output-assistant:is([data-output-conclusion], [data-output-visible-answer])'
   const keep = `${answer}, [data-tool="ask_user_question"]`
   const owned = prefix?.keys.length ? `:is(${prefix.keys.map(chatSeatKey).join(', ')})` : ''
-  const managed = owned || source
+  const prompts = updates?.size ? [...updates.keys()].map(chatSeatKey).join(', ') : ''
+  const managed = owned || (prompts ? `:is(${source}, ${prompts})` : source)
   const member = `${seat}${managed}:not(:has(${keep}))`
   const deduplicate = prefix?.keys.length === 0 ? '' : `
 ${flow} > ${member},
@@ -153,15 +156,19 @@ function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const answerStep = node.kind === 'turn-process' ? node.data.answerStep : null
   const closingStep = closed ? turnAnswerStep(answerStep, steps.at(-1)) : null
-  const prefix = useMemo(() => splitTurnTimeline(nodes, keys),
-    [nodes, keys, calls, steps, contextRows, retryRows])
+  const updates = usePromptUpdates(nodes, keys)
+  const prefix = useMemo(() => splitTurnTimeline(nodes, keys, updates),
+    [nodes, keys, calls, steps, contextRows, retryRows, updates])
   const browserEnd = reason === 'error' ? 'failed' : stopped ? 'stopped' : undefined
   const project = useMemo(createTimelineProjector, [])
   const firstSteps = useMemo(() => subset(steps, prefix), [steps, prefix])
-  const timeline = useMemo(() => project(
+  const projected = useMemo(() => project(
     subset(calls, prefix), firstSteps, subset(contextRows, prefix), subset(retryRows, prefix),
     closingStep, !closed && !prefix, browserEnd ?? (!closed && prefix ? 'stopped' : undefined),
   ), [project, calls, firstSteps, contextRows, retryRows, closingStep, closed, prefix, browserEnd])
+  const timeline = useMemo(() => closed
+    ? withPromptUpdates(projected, nodes, prefix?.keys ?? keys, updates, t)
+    : projected, [closed, projected, nodes, prefix, keys, updates, t])
   const activity = !closed && !prefix ? activeTimelineTitle(timeline, firstSteps.at(-1), outputText) : undefined
   const [replayOpen, setReplayOpen] = useState(false)
   const [mounted, setMounted] = useState(!closed)
@@ -175,7 +182,8 @@ function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
       && !focused?.closest('[data-output-keep-visible]')) focusElapsed()
   }, [closed, replayOpen, focusElapsed])
 
-  const css = useMemo(() => projectedSeatStyles(id, bodyId, prefix), [id, bodyId, prefix])
+  const css = useMemo(() => projectedSeatStyles(id, bodyId, prefix, 'turn-process', prefix ? undefined : updates),
+    [id, bodyId, prefix, updates])
   const start = turn.start?.time
   const media = hasMedia(timeline)
   const elapsed = start === undefined || turn.end === undefined ? undefined : Math.max(1000, turn.end.time - start)
@@ -201,11 +209,12 @@ function TurnTimeline({ turn, view: props }: { turn: Turn; view: Props }) {
       const assistants = subset(steps, slice)
       const segment = projectTimeline(subset(calls, slice), assistants, subset(contextRows, slice), subset(retryRows, slice),
         closingStep, live, browserEnd ?? (!closed && !live ? 'stopped' : undefined))
-      sections.set(key, { id: bodyId + '-' + (sections.size + 1), slice, timeline: segment,
+      sections.set(key, { id: bodyId + '-' + (sections.size + 1), slice,
+        timeline: closed ? withPromptUpdates(segment, nodes, slice.keys, updates, t) : segment,
         activity: live ? activeTimelineTitle(segment, assistants.at(-1), outputText) : undefined })
     }
     return sections
-  }, [prefix, bodyId, calls, steps, contextRows, retryRows, closingStep, closed, browserEnd, outputText])
+  }, [prefix, bodyId, calls, steps, contextRows, retryRows, closingStep, closed, browserEnd, outputText, nodes, updates, t])
   const source = segments.size > 0 ? replaySource(nodes, id) : undefined
   useLayoutEffect(() => () => source?.set(undefined), [source])
   useLayoutEffect(() => {

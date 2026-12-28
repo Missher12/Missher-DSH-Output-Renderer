@@ -180,10 +180,12 @@ export function TurnStageSummaries({ timeline, closed, mediaOnly, activity, ...p
       data-output-entry="activity" role="status"><LiveCaption activity={activity} /></div>}
     {closed && !mediaOnly && timeline.system.length > 0 && <TimelineDisclosure className="dsh-output-system-drawer"
       caption={text('systemDetails').replace('{count}', String(timeline.system.length))}>
-      {() => <div className="dsh-output-activity-details">{timeline.system.map(entry => <details key={entry.id}>
-        <summary>{text(entry.label === 'context' ? 'systemContext' : 'thinking')}{entry.name ? ` · ${entry.name}` : ''}</summary>
-        <div className="dsh-output-activity-result">{entry.text}</div>
-      </details>)}</div>}
+      {() => <div className="dsh-output-activity-details">{timeline.system.map(entry => {
+        const label = entry.label === 'prompt' ? 'systemPromptUpdate' : entry.label === 'context' ? 'systemContext' : 'thinking'
+        return <TimelineDisclosure key={entry.id} caption={<span>{text(label)}{entry.name && ' · ' + entry.name}</span>}>
+          {() => <div className="dsh-output-system-text">{entry.text}</div>}
+        </TimelineDisclosure>
+      })}</div>}
     </TimelineDisclosure>}
   </div>
 }

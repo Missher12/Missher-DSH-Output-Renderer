@@ -490,8 +490,85 @@ test('one timeline follows the live indicator and reopens with the same entries 
   expect(body.textContent).not.toContain('运行上下文详情')
   await act(() => drawer.click())
   expect(timeline.textContent).toContain('runtime-context')
-  expect(timeline.querySelector('.dsh-output-system-drawer details[open]')).toBeNull()
+  expect(timeline.querySelectorAll('.dsh-output-system-drawer .dsh-output-activity-details button[aria-expanded="false"]')).toHaveLength(2)
   expect(styles).not.toMatch(/(?:reading-)?order:\s*[12];|padding-inline-start:\s*20px/u)
+})
+
+test('only a live cards timeline restores the DSH 0.4 empty controller height', async () => {
+  const sheet = document.createElement('style')
+  sheet.textContent = '[data-chat-empty] { height: 0; margin-top: 0; }' + styles
+  sheet.dataset.timelineTest = ''
+  document.head.append(sheet)
+  document.documentElement.dataset.dshOutputRenderer = 'cards'
+  await render(<>
+    <div id="stream" data-chat-flow-kind="turn-process" data-chat-empty>
+      <section data-output-timeline><div data-output-live /></section>
+    </div>
+    <div id="empty" data-chat-flow-kind="turn-process" data-chat-empty />
+    <div id="other" data-chat-flow-kind="tool-call" data-chat-empty><div data-output-live /></div>
+  </>)
+  const height = (id: string) => getComputedStyle(mount.querySelector(id)!).height
+  expect(height('#stream')).toBe('auto')
+  expect(height('#empty')).toBe('0px')
+  expect(height('#other')).toBe('0px')
+  document.documentElement.removeAttribute('data-dsh-output-renderer')
+  expect(height('#stream')).toBe('0px')
+})
+
+test('only visible section updates move inside elapsed time, including update-only and restored turns', async () => {
+  document.documentElement.dataset.dshOutputRenderer = 'cards'
+  const base = props({ blocks: [] })
+  const message = { reset: false, notices: ['Section notice'], changes: [
+    { name: 'tool:pwsh', change: 'updated', text: 'New section', notices: [] },
+    { name: 'old', change: 'removed', text: '', notices: ['Removed notice'] },
+  ] }
+  const records = [
+    { key: 'initial', data: { text: 'Full prompt' } },
+    { key: 'legacy', data: { text: 'Opaque prompt', update: true } },
+    { key: 'hidden', data: { text: 'Hidden prompt', update: true, message } },
+    { key: 'change', data: { text: 'Raw prompt', update: true, message } },
+  ].map(row => ({ ...row, kind: 'system-prompt', visibility: row.key === 'hidden' ? 'hidden' : 'visible' }))
+  const keys = records.map(row => row.key)
+  const sources = new Map(records.map(row => [row.key, createSnapshotStore(row, { flush: 'sync' })]))
+  const empty = createSnapshotStore([])
+  const chat = { nodes: { get: (key: string) => sources.get(key)?.getSnapshot(), source: (key: string) => sources.get(key),
+    turnDataSource: () => empty }, locations: { getTurn: () => keys } } as unknown as ChatSnapshot
+  const view = (closed: boolean) => {
+    const source = { ...base, node: { ...base.node, kind: 'turn-process', data: process(null),
+      location: { kind: 'turn', turn: { turn: 1, status: closed ? 'closed' : 'open', start: { time: Date.now() - 3500 },
+        end: closed ? { time: Date.now(), data: { reason: { kind: 'completed' } } } : undefined } } },
+      useChat: (select: (snapshot: ChatSnapshot) => unknown) => select(chat),
+      t: (key: string, args?: { name: string }) => args ? key + ' ' + args.name : '秒',
+    } as unknown as ComponentProps<typeof TurnProcess>
+    return <div data-slot="conversation.chat.flow">
+      <div data-chat-turn="1" data-chat-flow-kind="turn-process"><TurnProcess {...source} /></div>
+      {records.map(row => <div key={row.key} data-chat-node-key={row.key} data-chat-flow-kind="system-prompt" data-chat-turn="1" />)}
+      <div id="unrelated" data-chat-turn="2" data-chat-flow-kind="system-prompt" data-chat-node-key="change" />
+    </div>
+  }
+  const hidden = (key: string) => getComputedStyle(mount.querySelector('[data-chat-node-key="' + key + '"]')!).display === 'none'
+  const click = async (selector: string) => act(() => mount.querySelector<HTMLButtonElement>(selector)!.click())
+  await render(view(false))
+  expect(keys.map(hidden)).toEqual([false, false, false, true])
+  expect(getComputedStyle(mount.querySelector('#unrelated')!).display).not.toBe('none')
+  expect(mount.querySelector('.dsh-output-system-drawer')).toBeNull()
+  const source = sources.get('change')!
+  await act(() => source.set({ ...records[3]!, visibility: 'hidden' }))
+  expect(hidden('change')).toBe(false)
+  await act(() => source.set(records[3]!))
+  await render(view(true))
+  expect(hidden('change')).toBe(true)
+  expect(mount.textContent).not.toContain('tool:pwsh')
+  await click('[data-output-process-toggle]')
+  expect(mount.textContent).not.toContain('tool:pwsh')
+  await click('.dsh-output-system-drawer > button')
+  const drawer = mount.querySelector('.dsh-output-system-drawer')!
+  expect(drawer.textContent).toContain('系统提示词更新 · tool:pwsh, old')
+  expect(drawer.textContent).not.toContain('New section')
+  await click('.dsh-output-system-drawer .dsh-output-activity-details button')
+  expect(drawer.textContent).toContain('Section notice\nmessage.systemSection.updated tool:pwsh\nNew section\nmessage.systemSection.removed old\nRemoved notice')
+  expect(drawer.textContent).not.toContain('prompt')
+  expect(drawer.querySelectorAll('.dsh-output-system-text')).toHaveLength(1)
 })
 
 test.each(['question', 'question-reply', 'steering'] as const)('%s stays in the native flow between earlier and later output', async boundary => {

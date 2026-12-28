@@ -54,6 +54,12 @@ html[data-dsh-output-renderer] [data-chat-group-key][hidden] { display: block !i
 html[data-dsh-output-renderer] [data-chat-flow-kind="turn-process"] { display: none !important; }
 /* Concise chat uses the Turn control in place of the native per-step summaries. */
 html[data-dsh-output-renderer="cards"] [data-chat-flow-kind="turn-process"]:has([data-output-timeline]) { display: block !important; content-visibility: visible !important; }
+/* DSH 0.4 reserves a zero-height seat for its empty live controller. Our
+   controller already contains the streaming reply and must participate in flow. */
+html[data-dsh-output-renderer="cards"] [data-chat-flow-kind="turn-process"][data-chat-empty]:has([data-output-timeline] [data-output-live]) {
+  height: auto;
+  margin-block-start: var(--dsh-chat-flow-gap, 10px);
+}
 html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > div:first-child,
 html[data-dsh-output-renderer="cards"] [data-chat-group-key][data-step-process] > div:first-child:not([data-step-process-body]) { display: none !important; }
 html[data-dsh-output-renderer] [data-chat-group-key]:has(.dsh-output-reasoning) > [data-step-process-body],
@@ -196,7 +202,7 @@ button.dsh-output-activity-detail:is(:hover, :focus-visible) { color: var(--dsw-
 button.dsh-output-activity-detail:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: -1px; }
 .dsh-output-activity-details > p { margin: 0; }
 .dsh-output-activity-result { max-block-size: 240px; overflow: auto; white-space: pre-wrap; }
-.dsh-output-activity-details summary { cursor: pointer; }
+.dsh-output-system-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dsh-output-system-drawer > button { font-size: 12px; }
 
 .dsh-output-live-indicator { gap: 6px; min-width: 0; font-size: var(--dsh-content-font-size-secondary, 13px); }
