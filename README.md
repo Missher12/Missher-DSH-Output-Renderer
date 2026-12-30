@@ -4,11 +4,11 @@
 
 [English](./README.en.md) · [下载预构建包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases) · [桌面端](https://github.com/Missher12/Missher-DeepseekHarness-Desktop) · [问题反馈](https://github.com/Missher12/Missher-DSH-Output-Renderer/issues)
 
-为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.5**。这是可卸载的插件，需要已有 DSH 宿主。
+为 DeepSeek Harness 提供四种助手输出布局、可展开的思考内容，以及刷新率同步或新增文字淡入效果。包名为 `@missher/dsh-output-renderer`，源码版本 **1.3.6**。这是可卸载的插件，需要已有 DSH 宿主。
 
-**支持 DSH 0.4.0-rc.1**。「简洁对话」会为计时和当前动作留出空间。长会话发送消息后，输入框不再遮挡「正在思考」，流式正文、代码块和表格会随内容向下展开。要回看系统提示词更新，请在回复结束后展开「用时」里的系统记录。
+**1.3.6 支持 DSH 0.4.0-rc.2 和 0.4.1-alpha.1 Web。** 在「简洁对话」中收起「用时」或系统记录后，按 Tab 会跳到下一个可见控件。要回看系统提示词更新，请展开「用时」里的系统记录。
 
-已在 Intel macOS 的隔离 DSH Web 宿主上使用本地模拟模型验证。手动上翻时保留阅读位置，点击「回到底部」可恢复跟随。
+已在 Intel macOS 的隔离 Web 宿主上使用本地模拟模型验证，覆盖 0.4.0-rc.1、0.4.0-rc.2 和 0.4.1-alpha.1。上翻时保留阅读位置，点击「回到底部」可恢复跟随。
 
 **1.3.3** 减少了长回复分片到达时重复核对已有文字的开销。65,536 个 UTF-16 单元按每片 256 个单元回放时，流式调度与 Markdown 解析合计的 CPU 耗时中位数下降约 5%～6%。普通消息差异很小，部分样本略慢。这个数字不含模型等待、网络传输和页面绘制。
 
@@ -60,7 +60,7 @@
 
 ## 安装、启停与卸载
 
-下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.5 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/missher-dsh-output-renderer-1.3.5.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/SHA256SUMS)
+下列安装流程使用下载的 tgz 文件。各设备请核对已安装版本与所下载资产。[v1.3.6 安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/missher-dsh-output-renderer-1.3.6.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/SHA256SUMS)
 
 1. 下载所需版本的 tgz 和校验文件。可运行 `shasum -a 256 -c SHA256SUMS` 核对下载字节。
 2. 桌面版进入 **插件 → 添加插件**，填入下载文件的完整路径，安装并启用本插件。按宿主提示重新加载后，进入 **设置 → 输出外观**。
@@ -70,7 +70,7 @@
 Web/自建 profile 使用目标宿主的正式 CLI，替换下面的 profile 和文件路径：
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.5.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.6.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -86,6 +86,7 @@ dsh plugin --profile my-web remove @missher/dsh-output-renderer
 
 | 检查范围 | 证据与限制 |
 | --- | --- |
+| `1.3.6` | 在 DSH 0.4.0-rc.1、0.4.0-rc.2 和 0.4.1-alpha.1 隔离 Web 宿主验证了计时、流式正文、代码块、表格、键盘焦点和分支续聊。桌面端覆盖 Intel macOS 上的 0.4.0-rc.2。均使用本地模拟模型。 |
 | `1.3.5` | DSH 0.4.0-rc.1 隔离 Web 宿主，Intel macOS，本地模拟模型。验证了长会话发送、明暗主题、窄窗口、流式代码与表格、系统记录折叠和刷新回看。 |
 | `1.3.3` | 在 DSH 0.3.0-rc.4 隔离 Web 宿主用本地模拟模型验证了长文本续聊、中文、组合字符、emoji、代码围栏、工具详情和历史回看。 |
 | `1.3.2` | 在 Intel macOS 的 DSH 0.3.0-rc.2 预发布版中验证了设置、键盘切换、明暗主题、窄屏和保存后重载。聊天回归使用本地模拟模型，未覆盖其他平台。 |

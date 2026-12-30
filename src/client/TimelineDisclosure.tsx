@@ -1,8 +1,13 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useCallback, useId, useState, type ReactNode } from 'react'
 
 export function TimelineBody({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
-  return <div id={id} className="dsh-output-timeline-disclosure" data-open={open || undefined}
-    aria-hidden={!open || undefined} {...(!open ? { inert: '' } : {})}>
+  // React 18 and 19 handle an empty inert prop differently. Keep nested controls
+  // out of the tab order as soon as their containing timeline is collapsed.
+  const setBody = useCallback((body: HTMLDivElement | null) => {
+    body?.toggleAttribute('inert', !open)
+  }, [open])
+  return <div ref={setBody} id={id} className="dsh-output-timeline-disclosure" data-open={open || undefined}
+    aria-hidden={!open || undefined}>
     <div className="dsh-output-timeline-disclosure-clip">{children}</div>
   </div>
 }

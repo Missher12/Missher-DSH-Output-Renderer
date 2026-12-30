@@ -6,9 +6,9 @@
 
 Four assistant output layouts with full reasoning, independent tool details, and frame-synchronized or fading text for DeepSeek Harness. The package is `@missher/dsh-output-renderer`. This removable UI plugin requires an existing DSH host.
 
-**Output Renderer 1.3.5 supports DSH 0.4.0-rc.1.** In concise chat, the timer and current action now stay above the composer when you send a message in a long conversation. Streaming text, code blocks and tables have room to grow. After a reply finishes, expand the elapsed time and open the system entries to review prompt updates.
+**Output Renderer 1.3.6 supports DSH 0.4.0-rc.2 and 0.4.1-alpha.1 on the Web.** In concise chat, pressing Tab now skips hidden controls after you collapse the elapsed time or system entries. To review prompt updates, expand the elapsed time and open the system entries.
 
-We tested on Intel macOS in an isolated DSH Web host with a simulated local model. Scrolling up still pauses automatic following. Use the down arrow to return to the latest output.
+We tested isolated Web hosts on Intel macOS with a local simulated model across 0.4.0-rc.1, 0.4.0-rc.2 and 0.4.1-alpha.1. Scrolling up pauses automatic following. Use the down arrow to return to the latest output.
 
 **1.3.3** reduces repeated prefix checks as long replies arrive. For 65,536 UTF-16 units replayed in 256-unit chunks, median CPU time for frame scheduling and Markdown parsing fell by about 5–6%. Ordinary messages changed little and some ran slightly slower. The measurement excludes model latency, network time and painting.
 
@@ -60,7 +60,7 @@ Use **Settings → Output appearance** to choose the layout, 14/16 px text, comf
 
 ## Install, enable, disable and uninstall
 
-Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.5 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/missher-dsh-output-renderer-1.3.5.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/SHA256SUMS)
+Install from the downloaded tgz and check that the installed version matches the asset. [v1.3.6 package](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/missher-dsh-output-renderer-1.3.6.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/SHA256SUMS)
 
 1. Download the chosen tgz and checksum file. Verify with `shasum -a 256 -c SHA256SUMS`.
 2. In the desktop app, open **Plugins → Add plugin**, enter the downloaded file's full path, then install and enable the plugin. Follow any reload prompt and open **Settings → Output appearance**.
@@ -70,7 +70,7 @@ Install from the downloaded tgz and check that the installed version matches the
 For a Web or custom profile, use the target host's official CLI and replace the profile name and file path:
 
 ```sh
-dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.5.tgz
+dsh plugin --profile my-web add /path/to/missher-dsh-output-renderer-1.3.6.tgz
 dsh plugin --profile my-web remove @missher/dsh-output-renderer
 ```
 
@@ -86,6 +86,7 @@ It reads existing assistant content for display, creates no separate session dat
 
 | Scope | Evidence and limits |
 | --- | --- |
+| `1.3.6` | Verified the timer, streaming text, code blocks, tables, keyboard focus and branch follow-ups in isolated DSH 0.4.0-rc.1, 0.4.0-rc.2 and 0.4.1-alpha.1 Web hosts. Desktop checks covered 0.4.0-rc.2 on Intel macOS. All used a local simulated model. |
 | `1.3.5` | Tested long conversations, light and dark themes, narrow windows, streaming code and tables, prompt updates and history reloads in an isolated DSH 0.4.0-rc.1 Web host with a local simulated model on Intel macOS. |
 | `1.3.3` | Tested long replies, Chinese text, combining marks, emoji, fenced code, tool details and history on an isolated DSH 0.3.0-rc.4 Web host with a local simulated model. |
 | `1.3.2` | Verified settings, keyboard navigation, light and dark themes, narrow windows and persistence on the DSH 0.3.0-rc.2 prerelease on Intel macOS. Chat checks used a simulated local model. Other platforms were not tested. |

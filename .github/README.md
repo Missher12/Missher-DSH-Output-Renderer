@@ -7,7 +7,7 @@
 <p>让回答、思考过程和搜索来源各有清楚的位置。</p>
 
 <p>
-  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.5"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.5-4D6BFE?style=flat-square" alt="版本: 1.3.5"></a>
+  <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.6"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.3.6-4D6BFE?style=flat-square" alt="版本: 1.3.6"></a>
   <a href="https://github.com/Missher12/Missher-DSH-Output-Renderer"><img src="https://img.shields.io/badge/%E6%96%87%E6%A1%A3-%E4%B8%AD%E6%96%87-4D6BFE?style=flat-square" alt="文档: 中文"></a>
 </p>
 
@@ -18,11 +18,11 @@
 ---
 
 <!-- current-source -->
-**支持 DSH 0.4.0-rc.1**。「简洁对话」会为计时和当前动作留出空间。长会话发送消息后，输入框不再遮挡「正在思考」，流式正文、代码块和表格会随内容向下展开。要回看系统提示词更新，请在回复结束后展开「用时」里的系统记录。
+**1.3.6 支持 DSH 0.4.0-rc.2 和 0.4.1-alpha.1 Web。** 在「简洁对话」中收起「用时」或系统记录后，按 Tab 会跳到下一个可见控件。要回看系统提示词更新，请展开「用时」里的系统记录。
 
-已在 Intel macOS 的隔离 DSH Web 宿主上使用本地模拟模型验证。手动上翻时保留阅读位置，点击「回到底部」可恢复跟随。
+已在 Intel macOS 的隔离 Web 宿主上使用本地模拟模型验证，覆盖 0.4.0-rc.1、0.4.0-rc.2 和 0.4.1-alpha.1。上翻时保留阅读位置，点击「回到底部」可恢复跟随。
 
-当前版本为 **1.3.5** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/missher-dsh-output-renderer-1.3.5.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.5/SHA256SUMS)
+当前版本为 **1.3.6** · [分支 `main`](https://github.com/Missher12/Missher-DSH-Output-Renderer/tree/main)。[下载安装包](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/missher-dsh-output-renderer-1.3.6.tgz) · [SHA256](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/download/v1.3.6/SHA256SUMS)
 
 **1.3.3** 减少了长回复分片到达时重复核对已有文字的开销。65,536 个 UTF-16 单元按每片 256 个单元回放时，流式调度与 Markdown 解析合计的 CPU 耗时中位数下降约 5%～6%。普通消息差异很小，部分样本略慢。这个数字不含模型等待、网络传输和页面绘制。
 <!-- /current-source -->
@@ -38,7 +38,7 @@
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.5) 下载对应版本的 `.tgz` 安装包。
+1. 从 [Releases](https://github.com/Missher12/Missher-DSH-Output-Renderer/releases/tag/v1.3.6) 下载对应版本的 `.tgz` 安装包。
 2. 在 DSH **插件 → 添加插件** 中选择下载的文件，安装并启用；按宿主提示重新加载或正常重启。
 3. 打开 **设置 → 输出外观**，选择适合自己的阅读布局。
 

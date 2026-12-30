@@ -569,6 +569,13 @@ test('only visible section updates move inside elapsed time, including update-on
   expect(drawer.textContent).toContain('Section notice\nmessage.systemSection.updated tool:pwsh\nNew section\nmessage.systemSection.removed old\nRemoved notice')
   expect(drawer.textContent).not.toContain('prompt')
   expect(drawer.querySelectorAll('.dsh-output-system-text')).toHaveLength(1)
+  const update = drawer.querySelector('button[aria-expanded="true"]')!
+  await click('[data-output-process-toggle]')
+  expect(update.closest('[inert]')).toBe(mount.querySelector('.dsh-output-timeline-body > div'))
+  await click('[data-output-process-toggle]')
+  expect(update.closest('[inert]')).toBeNull()
+  await click('.dsh-output-system-drawer > button')
+  expect(drawer.querySelector('.dsh-output-activity-details')!.closest('[inert]')).not.toBeNull()
 })
 
 test.each(['question', 'question-reply', 'steering'] as const)('%s stays in the native flow between earlier and later output', async boundary => {
